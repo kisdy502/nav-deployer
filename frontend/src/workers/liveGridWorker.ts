@@ -22,10 +22,14 @@ async function tick() {
   try {
     const res = await fetch(url, { headers: { Accept: 'application/json' } })
     if (res.ok) {
-      const g = (await res.json()) as Omit<MapGridVO, 'data'> & { data: number[] }
-      const data = Int8Array.from(g.data)
-      const { data: _ignored, ...meta } = g
-      ctx.postMessage({ grid: meta, data }, [data.buffer])
+      // 裸 fetch 不走 axios 拦截器，必须手动解 {status,msg,data} 信封
+      const body = (await res.json()) as { data?: Omit<MapGridVO, 'data'> & { data?: number[] } }
+      const g = body?.data
+      if (g && g.width > 0 && g.height > 0 && Array.isArray(g.data)) {
+        const data = Int8Array.from(g.data)
+        const { data: _ignored, ...meta } = g
+        ctx.postMessage({ grid: meta, data }, [data.buffer])
+      }
     }
   } catch {
     /* 建图启动头几秒后端暂无实时图，静默等下一轮 */
