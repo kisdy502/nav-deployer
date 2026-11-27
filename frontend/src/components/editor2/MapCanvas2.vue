@@ -97,9 +97,9 @@ interface PathDrag {
   segments: SegmentV2VO[]
 }
 type DragState =
-  | { kind: 'point'; id: number; originX: number; originY: number; originYaw: number; snappedX?: number; snappedY?: number }
+  | { kind: 'point'; id: number; originX: number; originY: number; originYaw: number; snappedX?: number; snappedY?: number; snapLock?: SnapLock }
   | { kind: 'rotate'; id: number }
-  | { kind: 'rotateMaybe'; id: number; originX: number; originY: number; originYaw: number; pressYaw: number; settled?: 'rotate' | 'point'; snappedX?: number; snappedY?: number }
+  | { kind: 'rotateMaybe'; id: number; originX: number; originY: number; originYaw: number; pressYaw: number; settled?: 'rotate' | 'point'; snappedX?: number; snappedY?: number; snapLock?: SnapLock }
   | ({ kind: 'control'; edgeIdx: number; cpIdx: number } & PathDrag)
   | ({ kind: 'endpointHandle'; edgeIdx: number; end: 'src' | 'tgt' } & PathDrag)
   | { kind: 'vertex'; kindOf: 'zone' | 'shelf'; id: number; vIdx: number; vertices: number[][] }
@@ -116,8 +116,10 @@ let cursorWorld = { x: 0, y: 0 }
 
 let lastFitMapKey = ''
 
-// ---------- 对齐辅助：拖点时与其他点 x/y 对齐（吸附 + 虚线十字） ----------
-const ALIGN_THRESHOLD = 0.08
+// ---------- 对齐辅助：拖点时与其他点 x/y 对齐（磁吸滞回 + 虚线十字） ----------
+// 捕获/释放双阈值形成磁吸阻尼：进 0.12m 锁定后可沿轨道滑动，拖离 0.28m 才释放
+const SNAP_CAPTURE = 0.12
+const SNAP_RELEASE = 0.28
 let alignVLine: THREE.Line | null = null
 let alignHLine: THREE.Line | null = null
 let alignDiagLine: THREE.Line | null = null
@@ -144,70 +146,152 @@ interface CollinearSnap {
   line: { x1: number; y1: number; x2: number; y2: number }
 }
 
+/** 拖拽期间的吸附锁定态（滞回）：x/y 轴各自独立锁定，line 为共线锁定的原始 B-C 段 */
+interface SnapLock {
+  x: number | null
+  y: number | null
+  line: { x1: number; y1: number; x2: number; y2: number } | null
+}
+
+/** 吸附结果：vYs/hXs = 与锁定值共列/共行的其他点坐标（辅助线只串联真正对齐的点，不再贯通全图） */
+interface SnapResult {
+  x: number
+  y: number
+  alignX: boolean
+  alignY: boolean
+  collinear?: CollinearSnap
+  vYs?: number[]
+  hXs?: number[]
+}
+
 /**
- * 与同楼层其他点位的对齐吸附，优先级：
- * 1. x/y 轴对齐（与其他点同 x 或同 y）→ 精确吸附 + 蓝色虚线十字
- * 2. 共线对齐：与其他任意两点 B/C 的连线共线且 A 在 BC 之间 → 吸附到线上 + 绿色虚线连线
+ * 与同楼层其他点位的对齐吸附（磁吸滞回），优先级：
+ * 1. x/y 轴对齐（与其他点同 x 或同 y，两轴独立锁定可先后吸住成十字）→ 精确吸附 + 蓝色虚线十字
+ * 2. 共线对齐：与附近任意两点 B/C 的连线共线且 A 在 BC 之间 → 吸附到线上 + 绿色虚线连线
  */
-function snapToAlign(dragId: number, x: number, y: number): {
-  x: number; y: number; alignX: boolean; alignY: boolean; collinear?: CollinearSnap
-} {
-  const others = store.waypoints.filter((w) => w.id !== dragId)
-  let ax: number | null = null
-  let ay: number | null = null
-  for (const w of others) {
-    if (ax == null && Math.abs(w.x - x) < ALIGN_THRESHOLD) ax = w.x
-    if (ay == null && Math.abs(w.y - y) < ALIGN_THRESHOLD) ay = w.y
-    if (ax != null && ay != null) break
+function snapToAlign(d: { id: number; snapLock?: SnapLock }, x: number, y: number): SnapResult {
+  const others = store.waypoints.filter((w) => w.id !== d.id)
+  const lock: SnapLock = d.snapLock ?? { x: null, y: null, line: null }
+
+  // x 轴锁定维护：超释放阈值解锁；未锁定时取最近点捕获（原实现取数组首个命中点，点密时吸错列）
+  if (lock.x != null && Math.abs(x - lock.x) > SNAP_RELEASE) lock.x = null
+  if (lock.x == null) {
+    let bestVal: number | null = null
+    let bestDist = SNAP_CAPTURE
+    for (const w of others) {
+      const dx = Math.abs(w.x - x)
+      if (dx < bestDist) {
+        bestDist = dx
+        bestVal = w.x
+      }
+    }
+    lock.x = bestVal
   }
-  if (ax != null || ay != null) {
-    return { x: ax ?? x, y: ay ?? y, alignX: ax != null, alignY: ay != null }
+  // y 轴独立维护（与 x 互不干扰，可分别锁定构成网格交叉）
+  if (lock.y != null && Math.abs(y - lock.y) > SNAP_RELEASE) lock.y = null
+  if (lock.y == null) {
+    let bestVal: number | null = null
+    let bestDist = SNAP_CAPTURE
+    for (const w of others) {
+      const dy = Math.abs(w.y - y)
+      if (dy < bestDist) {
+        bestDist = dy
+        bestVal = w.y
+      }
+    }
+    lock.y = bestVal
   }
-  // 共线检测：遍历点对 (B, C)，找拖动点到 BC 连线的最近距离
-  let best: { dist: number; snap: CollinearSnap } | null = null
+
+  if (lock.x != null || lock.y != null) {
+    d.snapLock = lock
+    const sx = lock.x ?? x
+    const sy = lock.y ?? y
+    return {
+      x: sx,
+      y: sy,
+      alignX: lock.x != null,
+      alignY: lock.y != null,
+      vYs: lock.x != null ? others.filter((w) => Math.abs(w.x - lock.x!) < 0.005).map((w) => w.y) : [],
+      hXs: lock.y != null ? others.filter((w) => Math.abs(w.y - lock.y!) < 0.005).map((w) => w.x) : [],
+    }
+  }
+
+  // 共线锁定维持：距线超释放阈值或拖出 B-C 段范围（端点外 8cm）才解锁
+  if (lock.line) {
+    const { x1, y1, x2, y2 } = lock.line
+    const dx = x2 - x1
+    const dy = y2 - y1
+    const len2 = dx * dx + dy * dy
+    const t = ((x - x1) * dx + (y - y1) * dy) / len2
+    const px = x1 + t * dx
+    const py = y1 + t * dy
+    const extT = 0.08 / Math.sqrt(len2)
+    if (Math.hypot(x - px, y - py) > SNAP_RELEASE || t < -extT || t > 1 + extT) {
+      lock.line = null
+    } else {
+      d.snapLock = lock
+      const len = Math.sqrt(len2)
+      const ux = dx / len
+      const uy = dy / len
+      const ext = 0.5
+      return {
+        x: px,
+        y: py,
+        alignX: false,
+        alignY: false,
+        collinear: { x: px, y: py, line: { x1: x1 - ux * ext, y1: y1 - uy * ext, x2: x2 + ux * ext, y2: y2 + uy * ext } },
+      }
+    }
+  }
+
+  // 共线捕获：遍历附近点对 (B, C)，找拖动点到 BC 连线的最近距离
+  // 至少一端点距拖动点 6m 内才候选，避免全图远处点对的连线"凭空"吸附
+  let best: { dist: number; snap: CollinearSnap; seg: { x1: number; y1: number; x2: number; y2: number } } | null = null
   for (let i = 0; i < others.length; i++) {
+    const b = others[i]
+    const bNear = Math.hypot(b.x - x, b.y - y) <= 6
     for (let j = i + 1; j < others.length; j++) {
-      const b = others[i]
       const c = others[j]
+      if (!bNear && Math.hypot(c.x - x, c.y - y) > 6) continue
       const dx = c.x - b.x
       const dy = c.y - b.y
       const len2 = dx * dx + dy * dy
       if (len2 < 0.01) continue
       const t = ((x - b.x) * dx + (y - b.y) * dy) / len2
-      if (t < -0.02 || t > 1.02) continue // A 须在 BC 之间（含微小外扩容差）
+      const extT = 0.08 / Math.sqrt(len2)
+      if (t < -extT || t > 1 + extT) continue // A 须在 BC 之间（端点外 8cm 容差）
       const px = b.x + t * dx
       const py = b.y + t * dy
       const dist = Math.hypot(x - px, y - py)
-      if (dist < ALIGN_THRESHOLD && (!best || dist < best.dist)) {
-        const len = Math.sqrt(len2)
-        const ux = dx / len
-        const uy = dy / len
-        const ext = 1.2 // 辅助线向两端延伸，便于看清"落在同一条线上"
-        best = {
-          dist,
-          snap: {
-            x: px,
-            y: py,
-            line: { x1: b.x - ux * ext, y1: b.y - uy * ext, x2: c.x + ux * ext, y2: c.y + uy * ext },
-          },
-        }
+      if (dist < SNAP_CAPTURE && (!best || dist < best.dist)) {
+        best = { dist, snap: { x: px, y: py, line: { x1: 0, y1: 0, x2: 0, y2: 0 } }, seg: { x1: b.x, y1: b.y, x2: c.x, y2: c.y } }
       }
     }
   }
   if (best) {
+    lock.line = best.seg
+    d.snapLock = lock
+    const len = Math.hypot(best.seg.x2 - best.seg.x1, best.seg.y2 - best.seg.y1)
+    const ux = (best.seg.x2 - best.seg.x1) / len
+    const uy = (best.seg.y2 - best.seg.y1) / len
+    const ext = 0.5
+    best.snap.line = {
+      x1: best.seg.x1 - ux * ext,
+      y1: best.seg.y1 - uy * ext,
+      x2: best.seg.x2 + ux * ext,
+      y2: best.seg.y2 + uy * ext,
+    }
     return { x: best.snap.x, y: best.snap.y, alignX: false, alignY: false, collinear: best.snap }
   }
+  d.snapLock = lock
   return { x, y, alignX: false, alignY: false }
 }
 
-/** 显示对齐辅助线：蓝色虚线十字（x/y 对齐）或绿色虚线连线（共线） */
-function showAlignGuides(alignX: boolean, alignY: boolean, x: number, y: number, collinear?: CollinearSnap) {
+/** 显示对齐辅助线：蓝虚线只画真正对齐的轴，且只串联共列/共行的点（±0.6m 余量） */
+function showAlignGuides(r: SnapResult) {
   ensureAlignGuides()
   if (!scene || !alignVLine || !alignHLine || !alignDiagLine) return
-  const half = Math.max(
-    scene.mapBounds ? Math.max(scene.mapBounds.maxY - scene.mapBounds.minY, scene.mapBounds.maxX - scene.mapBounds.minX) : 20,
-    20,
-  ) * 0.75
+  const pad = 0.6
   const setLine = (line: THREE.Line, visible: boolean, x1: number, y1: number, x2: number, y2: number) => {
     if (!visible) {
       line.visible = false
@@ -222,9 +306,19 @@ function showAlignGuides(alignX: boolean, alignY: boolean, x: number, y: number,
     line.computeLineDistances()
     line.visible = true
   }
-  setLine(alignVLine, alignX, x, y - half, x, y + half)
-  setLine(alignHLine, alignY, x - half, y, x + half, y)
-  setLine(alignDiagLine, !!collinear, collinear?.line.x1 ?? 0, collinear?.line.y1 ?? 0, collinear?.line.x2 ?? 0, collinear?.line.y2 ?? 0)
+  if (r.alignX) {
+    const ys = [...(r.vYs ?? []), r.y]
+    setLine(alignVLine, true, r.x, Math.min(...ys) - pad, r.x, Math.max(...ys) + pad)
+  } else {
+    setLine(alignVLine, false, 0, 0, 0, 0)
+  }
+  if (r.alignY) {
+    const xs = [...(r.hXs ?? []), r.x]
+    setLine(alignHLine, true, Math.min(...xs) - pad, r.y, Math.max(...xs) + pad, r.y)
+  } else {
+    setLine(alignHLine, false, 0, 0, 0, 0)
+  }
+  setLine(alignDiagLine, !!r.collinear, r.collinear?.line.x1 ?? 0, r.collinear?.line.y1 ?? 0, r.collinear?.line.x2 ?? 0, r.collinear?.line.y2 ?? 0)
 }
 
 function hideAlignGuides() {
@@ -794,20 +888,20 @@ function onMove(world: THREE.Vector3) {
     }
   }
   if (d.kind === 'rotateMaybe' && d.settled === 'point') {
-    const snapped = snapToAlign(d.id, world.x, world.y)
+    const snapped = snapToAlign(d, world.x, world.y)
     d.snappedX = snapped.x
     d.snappedY = snapped.y
     pointLayer?.setPose(d.id, snapped.x, snapped.y, d.originYaw)
-    showAlignGuides(snapped.alignX, snapped.alignY, snapped.x, snapped.y, snapped.collinear)
+    showAlignGuides(snapped)
     return
   }
   if (d.kind === 'point') {
-    // 对齐吸附：x/y 轴对齐（蓝十字）优先，其次共线吸附（与任意两点连线共线，绿连线）
-    const snapped = snapToAlign(d.id, world.x, world.y)
+    // 对齐吸附：x/y 轴磁吸（蓝十字，两轴可先后锁定）优先，其次共线吸附（与附近两点连线共线，绿连线）
+    const snapped = snapToAlign(d, world.x, world.y)
     d.snappedX = snapped.x
     d.snappedY = snapped.y
     pointLayer?.setPose(d.id, snapped.x, snapped.y, d.originYaw)
-    showAlignGuides(snapped.alignX, snapped.alignY, snapped.x, snapped.y, snapped.collinear)
+    showAlignGuides(snapped)
   } else if (d.kind === 'rotate' || (d.kind === 'rotateMaybe' && d.settled === 'rotate')) {
     const p = store.waypointById.get(d.id)
     if (p) {
@@ -1136,6 +1230,7 @@ async function onKey(ev: KeyboardEvent) {
     if (drag) {
       const d = drag
       drag = null
+      hideAlignGuides()
       if (d.kind === 'point') pointLayer?.setPose(d.id, d.originX, d.originY, d.originYaw)
       // 草稿拖拽取消：拖拽期间未写过 store，computed 仍是拖拽前快照，按其恢复全量渲染
       if (d.kind === 'control' || d.kind === 'endpointHandle') pathLayer?.render(pathItems.value)
