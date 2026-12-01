@@ -72,9 +72,9 @@ INSPECTION_IMAGE_HOST_DIR=
 RMS_TEACH_SAMPLE_DIR=
 ```
 
-机器人服务共用 `SIM_AGV_WS_URL` 的主机名。默认端口为 WebSocket 9090、
-3D 地图 8089、mesh 8090、原生地图 8091 和实时 2D 地图 8092。
-部署时让上位机能够用同一主机名访问这些端口。
+机器人服务共用 `SIM_AGV_WS_URL` 的主机名。WebSocket 端口 9090；机器人侧 HTTP 为单进程统一入口，
+端口 `SIM_AGV_HTTP_PORT`（默认 8080），按 URL 路径区分 3D 地图、mesh、原生地图、实时 2D 地图与包资源。
+部署时让上位机能够用同一主机名访问这两个端口。
 原生地图导入导出启用时，两端使用相同的 `NATIVE_MAP_TOKEN`。
 
 

@@ -30,7 +30,6 @@ services:
       SIM_AGV_HTTP_PORT: "8080"
       SIM_AGV_TF_CHILD_FRAME: ${AGV_ID_C:-AGV004}/base_link
       NATIVE_MAP_TOKEN: zioneer.com
-      NATIVE_MAP_BASE_URL: http://agv-bridge:8091
       RMS_ENABLED: "true"
       RMS_ROBOT_SN: ${RMS_SN_C:?RMS_SN_C missing -- pass --env-file docker/multi-robot/machines/<id>.env}
       RMS_ROBOT_NAME: ${RMS_NAME_C:?RMS_NAME_C missing -- pass --env-file docker/multi-robot/machines/<id>.env}
