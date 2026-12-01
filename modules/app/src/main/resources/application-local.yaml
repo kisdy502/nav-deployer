@@ -1,0 +1,16 @@
+# 本机 docker（robot-postgres :55432 / robot-redis :6379 / ceph-rgw :7480），切回本机时 spring.profiles.active=local
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:55432/nav_deployer
+    username: robot_user
+    password: robot_password
+  data:
+    redis:
+      host: localhost
+      port: 6379
+
+minio:
+  endpoint: http://localhost:7480
+  external-port: "7480"
+  access-key: cephadmin
+  secret-key: cephpassword

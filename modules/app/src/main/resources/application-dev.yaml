@@ -1,0 +1,23 @@
+# 开发环境（深圳）：PG 10.6.43.12:31543 / Redis 单节点 10.6.43.16:6379 / MinIO 10.6.43.16:9000 / 仿真机器人 10.6.43.34
+spring:
+  datasource:
+    url: jdbc:postgresql://10.6.43.12:31543/nav_deployer
+    username: postgres
+    password: postgres
+  data:
+    redis:
+      host: 10.6.43.16
+      port: 6379
+      password: redis_asrSrT
+
+minio:
+  endpoint: http://10.6.43.16:9000
+  external-port: "9000"
+  # 预签名 URL 必须固定指向开发 MinIO，留空按请求 Host 推导会签成本机地址
+  external-endpoint: http://10.6.43.16:9000
+  access-key: minio
+  secret-key: minio_ZQaKsC
+
+# 仿真机器人服务器 rosbridge；机器人 HTTP 入口 host 由此推导（10.6.43.34:8080），tf_child_frame 保持默认 AGV001/base_link
+sim_agv:
+  ws_url: ws://10.6.43.34:9090

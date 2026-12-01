@@ -59,6 +59,9 @@ COPY --chown=spring:spring data/rms-templates /app/rms-templates-seed
 # 容器内 JVM 按内存百分比自适应堆大小
 ENV JAVA_OPTS="-XX:MaxRAMPercentage=75.0 -Duser.timezone=Asia/Shanghai"
 
+# 容器固定 local profile（连接值仍由 compose/k8s 环境变量覆盖）；否则会继承 application.yaml 默认的 dev
+ENV SPRING_PROFILES_ACTIVE=local
+
 EXPOSE 8083
 
 USER spring
