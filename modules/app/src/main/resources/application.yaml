@@ -1,4 +1,4 @@
-﻿server:
+server:
   port: 8083
   # 大 JSON 响应压缩（实时栅格 ~5MB → ~数百KB）；SSE(text/event-stream) 不在清单内不受影响
   compression:
@@ -100,6 +100,22 @@ logging:
 # ============================================================
 rms:
   enabled: ${RMS_ENABLED:true}
+  # 接入协议：legacy = 老 Zenoh 协议（zioneer/{project}/robot/{code}/api/v1/...）；thing-model = 物模型协议（{robot_type}/{robot_sn}/...，robot_type 取 rms.robot.robot_type）
+  protocol: ${RMS_PROTOCOL:thing-model}
+  thing_model:
+    # 路由第一段就是 rms.robot.robot_type（质检机器人固定 qc-robot，与老协议 register 同值），机器人不需要配置型号编号；
+    # 型号由云端解析（已登记的用平台分配的型号，新机器人落到产品线下的型号），云端需已为该型号发布对应 model_version
+    model_version: ${RMS_TM_MODEL_VERSION:1.0.0}
+    # 本地 canonical 模型（启动时按共享校验器自检，不合法直接拒绝启动）
+    model_location: classpath:thing-model/qc-robot-1.0.0.model.json
+    # 云端 init / auth 两个路由名都响应，默认用 v1.1 定名的 init
+    init_route: init
+    property_interval_ms: 1000
+    ack_timeout_ms: 5000
+    ack_retries: 3
+    capability_revision: nav-deployer-sim-1
+    # 定时重新 init 兜底（init 幂等）：空闲时云端会话丢失不会有任何通知；0 表示关闭
+    reinit_interval_ms: 43200000
   zenoh:
     # 连接配置走 zenoh 标准做法：classpath 的 config-json5.json（endpoints/scouting/namespace/TLS）
     # 部署换端点不重打包时，用 config_file 指外部文件：
@@ -116,8 +132,8 @@ rms:
     #   1) 环境变量：RMS_ROBOT_SN=dev-think-01（CI / 容器部署）
     #   2) 直接写值：robot_sn: dev-think-01（本机联调；多机联调时各自写不同值）
     # 留空 = 固定种子生成的默认 SN（所有实例相同 → 会共用同一台 RMS 机器人，启动时有 WARN 提示）
-    robot_sn: ${RMS_ROBOT_SN:jy-devlopment-202610270955-lifeiyu}
-    robot_name: ${RMS_ROBOT_NAME:JY历飞雨}
+    robot_sn: ${RMS_ROBOT_SN:jy-thingmodel-sim-agv01}
+    robot_name: ${RMS_ROBOT_NAME:仿真1号}
     robot_type: ${RMS_ROBOT_TYPE:qc-robot}
     # 注册信息展示（RMS 机器人详情页）：型号 / 固件版本 / API 版本 / 厂商
     model: ${RMS_ROBOT_MODEL:SIM-3W-2D}

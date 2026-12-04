@@ -29,6 +29,8 @@ public class RmsResultReporter {
 
     private volatile Sink sink;
     private final Deque<Pending> pending = new ArrayDeque<>();
+    private final java.util.List<java.util.function.Consumer<RmsTask>> observers =
+            new java.util.concurrent.CopyOnWriteArrayList<>();
 
     public RmsResultReporter(RmsProperties properties) {
         this.properties = properties;
@@ -43,6 +45,14 @@ public class RmsResultReporter {
         this.sink = null;
     }
 
+    public void addObserver(java.util.function.Consumer<RmsTask> observer) {
+        observers.add(observer);
+    }
+
+    public void notifyStateChanged(RmsTask task) {
+        notifyObservers(task);
+    }
+
     public synchronized void report(RmsTask task) {
         TaskResultEnvelope envelope = TaskResultEnvelope.of(new TaskResultEnvelope.TaskResultData(
                 task.taskId(),
@@ -53,8 +63,13 @@ public class RmsResultReporter {
                 task.isInspectionAction() && task.status() == RmsTaskStatus.COMPLETED
                         ? inspectionResult(task) : null
         ));
+        notifyObservers(task);
         Sink current = sink;
         if (current == null) {
+            // 物模型协议下任务结果只走 task.result 事件，老协议 sink 永远不会挂上
+            if (properties.isThingModelProtocol()) {
+                return;
+            }
             enqueue(envelope, task.taskId());
             log.warn("rms result sink not ready, result_report 已入待发队列 task_id={} status={} pending={}",
                     task.taskId(), task.status(), pending.size());
@@ -71,6 +86,16 @@ public class RmsResultReporter {
             enqueue(envelope, task.taskId());
             log.warn("failed to publish result_report, 已入待发队列 task_id={} pending={} msg={}",
                     task.taskId(), pending.size(), exception.getMessage());
+        }
+    }
+
+    private void notifyObservers(RmsTask task) {
+        for (java.util.function.Consumer<RmsTask> observer : observers) {
+            try {
+                observer.accept(task);
+            } catch (Exception exception) {
+                log.warn("rms result observer failed task_id={} msg={}", task.taskId(), exception.getMessage());
+            }
         }
     }
 

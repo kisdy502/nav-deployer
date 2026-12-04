@@ -27,6 +27,12 @@ import java.util.Map;
 public class RmsTaskService {
 
     private static final Logger log = LoggerFactory.getLogger(RmsTaskService.class);
+    private static final int TEMPLATE_MAX_BYTES = 10 * 1024 * 1024;
+    private static final int TEMPLATE_DOWNLOAD_TIMEOUT_SEC = 20;
+    private static final java.net.http.HttpClient TEMPLATE_HTTP = java.net.http.HttpClient.newBuilder()
+            .connectTimeout(java.time.Duration.ofSeconds(5))
+            .followRedirects(java.net.http.HttpClient.Redirect.NORMAL)
+            .build();
 
     private final RmsTaskRegistry registry;
     private final RmsResultReporter resultReporter;
@@ -139,6 +145,88 @@ public class RmsTaskService {
                 Map.of("template_code", templateCode));
     }
 
+    public RmsTemplateStore.Template addTemplateFromUrl(String templateId, String templateCode, String fileUrl,
+                                                        String description, List<String> captureFilesUrl) {
+        String content = downloadTemplate(fileUrl);
+        templateStore.removeByTemplateId(templateId);
+        RmsTemplateStore.Template saved = templateStore.save(templateCode, templateId, null, description, content, captureFilesUrl);
+        log.info("RMS task_template/add: id={} code={} persisted from url", templateId, templateCode);
+        return saved;
+    }
+
+    public static final class TemplateDownloadException extends IllegalStateException {
+
+        public enum Reason {HTTP_ERROR, TIMEOUT, TOO_LARGE, FAILED}
+
+        private final Reason reason;
+
+        public TemplateDownloadException(Reason reason, String message, Throwable cause) {
+            super(message, cause);
+            this.reason = reason;
+        }
+
+        public Reason reason() {
+            return reason;
+        }
+    }
+
+    private String downloadTemplate(String fileUrl) {
+        java.net.http.HttpResponse<java.io.InputStream> response;
+        try {
+            var request = java.net.http.HttpRequest.newBuilder()
+                    .uri(java.net.URI.create(fileUrl))
+                    .timeout(java.time.Duration.ofSeconds(TEMPLATE_DOWNLOAD_TIMEOUT_SEC))
+                    .GET()
+                    .build();
+            response = TEMPLATE_HTTP.send(request, java.net.http.HttpResponse.BodyHandlers.ofInputStream());
+        } catch (java.net.http.HttpTimeoutException exception) {
+            throw new TemplateDownloadException(TemplateDownloadException.Reason.TIMEOUT, "模板下载超时", exception);
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new TemplateDownloadException(TemplateDownloadException.Reason.FAILED, "模板下载被中断", exception);
+        } catch (java.io.IOException | RuntimeException exception) {
+            throw new TemplateDownloadException(TemplateDownloadException.Reason.FAILED,
+                    "模板下载失败: " + exception.getMessage(), exception);
+        }
+        try (var body = response.body()) {
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                throw new TemplateDownloadException(TemplateDownloadException.Reason.HTTP_ERROR,
+                        "模板下载返回 HTTP " + response.statusCode(), null);
+            }
+            byte[] bytes = body.readNBytes(TEMPLATE_MAX_BYTES + 1);
+            if (bytes.length == 0 || bytes.length > TEMPLATE_MAX_BYTES) {
+                throw new TemplateDownloadException(TemplateDownloadException.Reason.TOO_LARGE,
+                        "模板文件大小无效: " + bytes.length + " bytes", null);
+            }
+            return new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
+        } catch (java.io.IOException exception) {
+            throw new TemplateDownloadException(TemplateDownloadException.Reason.FAILED,
+                    "模板下载失败: " + exception.getMessage(), exception);
+        }
+    }
+
+    public List<RmsTemplateStore.Template> templateCatalog(String templateId) {
+        // 内置清单与模板库里各有一条 charge，按 template_id 去重，先出现的为准
+        Map<String, RmsTemplateStore.Template> unique = new java.util.LinkedHashMap<>();
+        for (Map<String, String> builtin : builtinTemplates()) {
+            unique.putIfAbsent(builtin.get("templates_id"), new RmsTemplateStore.Template(
+                    builtin.get("template_code"), builtin.get("templates_id"), builtin.get("template_type"),
+                    builtin.get("template_description"), "", null, List.of()));
+        }
+        for (RmsTemplateStore.Template template : templateStore.list()) {
+            unique.putIfAbsent(template.templateId(), template);
+        }
+        if (templateId == null || templateId.isBlank()) {
+            return new java.util.ArrayList<>(unique.values());
+        }
+        String wanted = templateId.trim();
+        return unique.values().stream().filter(template -> wanted.equals(template.templateId())).toList();
+    }
+
+    public boolean deleteTemplateById(String templateId) {
+        return templateStore.deleteByTemplateId(templateId).isPresent();
+    }
+
     private List<Map<String, String>> allTemplates() {
         List<Map<String, String>> all = new java.util.ArrayList<>(builtinTemplates());
         templateStore.list().forEach(template -> all.add(new java.util.LinkedHashMap<>(Map.of(
@@ -233,6 +321,7 @@ public class RmsTaskService {
         }
         logRmsCommand("task/start", task);
         registry.transition(task.taskId(), RmsTaskStatus.RUNNING);
+        resultReporter.notifyStateChanged(task);
         final String startedTaskId = task.taskId();
         executor.execute(startedTaskId);
         return BodyReply.success("started", task.toInfoReport());
@@ -248,6 +337,7 @@ public class RmsTaskService {
         }
         logRmsCommand("task/pause", task);
         registry.transition(taskId, RmsTaskStatus.PAUSED);
+        resultReporter.notifyStateChanged(task);
         pauseInternalTask(task);
         return BodyReply.success("paused", task.toInfoReport());
     }
@@ -292,6 +382,7 @@ public class RmsTaskService {
         }
         logRmsCommand("task/resume", task);
         registry.transition(taskId, RmsTaskStatus.RUNNING);
+        resultReporter.notifyStateChanged(task);
         try {
             resumeInternalTask(task);
         } catch (Exception exception) {
@@ -409,6 +500,10 @@ public class RmsTaskService {
             return BodyReply.failure(404, "task not found: " + taskId);
         }
         return BodyReply.success("success", task.toInfoReport());
+    }
+
+    public java.util.Optional<String> templateMissingMessage(String taskId) {
+        return registry.find(taskId).filter(templateGate::templateMissing).map(templateGate::templateMissingMessage);
     }
 
     public BodyReply deleteTask(String taskId) {

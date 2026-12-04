@@ -31,6 +31,7 @@ import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -63,37 +64,47 @@ public class RmsLogCollector {
                 .build();
     }
 
+    public record Command(String collectionId, String fileName, String url, String contentType, long expiresAt) {
+    }
+
+    public record LogOutcome(String collectionId, boolean success, String fileName, long fileSize,
+                             String sha256, String stage, String errorCode) {
+    }
+
+    private record LegacyRequest(Command command, String serialNum) {
+    }
+
+    public String submit(Command command, Consumer<LogOutcome> listener) {
+        if (!inFlight.compareAndSet(false, true)) {
+            return "COLLECTION_BUSY";
+        }
+        if (lowDiskSpace()) {
+            inFlight.set(false);
+            return "INSUFFICIENT_DISK_SPACE";
+        }
+        worker.execute(() -> execute(command, listener));
+        return null;
+    }
+
     public BodyReply handleCollect(String rawPayload, ZenohChannel channel, String keyBase) {
-        Command command;
+        LegacyRequest request;
         try {
-            command = parseCommand(rawPayload);
+            request = parseLegacyRequest(rawPayload);
         } catch (IllegalArgumentException exception) {
             log.warn("log/collect 指令解析失败: {}", exception.getMessage());
             return reject(400, "INVALID_REQUEST", rawCollectionId(rawPayload));
         }
-        if (!properties.getRobot().getRobotSn().equals(command.serialNum())) {
+        if (!properties.getRobot().getRobotSn().equals(request.serialNum())) {
             log.warn("log/collect serial_num 不匹配: expected={} actual={}",
-                    properties.getRobot().getRobotSn(), command.serialNum());
-            return reject(403, "ROBOT_IDENTITY_MISMATCH", command.collectionId());
+                    properties.getRobot().getRobotSn(), request.serialNum());
+            return reject(403, "ROBOT_IDENTITY_MISMATCH", request.command().collectionId());
         }
-        if (!inFlight.compareAndSet(false, true)) {
-            log.warn("log/collect 拒绝：已有进行中的收集, collectionId={}", command.collectionId());
-            return reject(409, "COLLECTION_BUSY", command.collectionId());
+        Command command = request.command();
+        String rejected = submit(command, outcome -> publishLegacy(outcome, channel, keyBase));
+        if (rejected != null) {
+            log.warn("log/collect 拒绝：{}, collectionId={}", rejected, command.collectionId());
+            return reject("COLLECTION_BUSY".equals(rejected) ? 409 : 507, rejected, command.collectionId());
         }
-        try {
-            Path logFile = resolveLogFile();
-            if (logFile.getParent() != null) {
-                long free = logFile.getParent().toFile().getUsableSpace();
-                if (free >= 0 && free < MIN_FREE_DISK_BYTES) {
-                    return reject(507, "INSUFFICIENT_DISK_SPACE", command.collectionId());
-                }
-            }
-        } catch (Exception exception) {
-            log.warn("log/collect 磁盘空间检查失败（忽略继续）: {}", exception.getMessage());
-        }
-
-        Command accepted = command;
-        worker.execute(() -> execute(accepted, channel, keyBase));
         log.info("log/collect 已受理: collectionId={}, fileName={}, url_expires_at={}",
                 command.collectionId(), command.fileName(),
                 Instant.ofEpochMilli(command.expiresAt()));
@@ -102,20 +113,58 @@ public class RmsLogCollector {
                 "accepted", Boolean.TRUE));
     }
 
-    private void execute(Command command, ZenohChannel channel, String keyBase) {
+    private LegacyRequest parseLegacyRequest(String rawPayload) {
+        JsonNode root;
+        try {
+            root = mapper.readTree(rawPayload == null || rawPayload.isBlank() ? "{}" : rawPayload);
+        } catch (Exception exception) {
+            throw new IllegalArgumentException("payload 不是合法 JSON");
+        }
+        String collectionId = text(root, "collection_id");
+        String serialNum = text(root, "serial_num");
+        String fileName = text(root, "file_name");
+        String url = text(root, "url");
+        String contentType = text(root, "content_type");
+        if (collectionId == null || serialNum == null || fileName == null
+                || url == null || contentType == null) {
+            throw new IllegalArgumentException("collection_id/serial_num/file_name/url/content_type 必填");
+        }
+        long expiresAt = root.path("expires_at").asLong(0);
+        if (expiresAt <= 0) {
+            throw new IllegalArgumentException("expires_at 非法");
+        }
+        return new LegacyRequest(new Command(collectionId, fileName, url, contentType, expiresAt), serialNum);
+    }
+
+    private boolean lowDiskSpace() {
+        try {
+            Path logFile = resolveLogFile();
+            if (logFile.getParent() == null) {
+                return false;
+            }
+            long free = logFile.getParent().toFile().getUsableSpace();
+            return free >= 0 && free < MIN_FREE_DISK_BYTES;
+        } catch (Exception exception) {
+            log.warn("log/collect 磁盘空间检查失败（忽略继续）: {}", exception.getMessage());
+            return false;
+        }
+    }
+
+    private void execute(Command command, Consumer<LogOutcome> listener) {
         try {
             byte[] zip = snapshotLogs(command);
             String sha256 = sha256Hex(zip);
             upload(command, zip);
-            publishSuccess(command, zip.length, sha256, channel, keyBase);
             log.info("日志收集完成: collectionId={}, size={}bytes", command.collectionId(), zip.length);
+            listener.accept(new LogOutcome(command.collectionId(), true, command.fileName(), zip.length, sha256, null, null));
         } catch (CollectException exception) {
             log.warn("日志收集失败: collectionId={}, stage={}, error_code={}, msg={}",
                     command.collectionId(), exception.stage(), exception.errorCode(), exception.getMessage());
-            publishFailure(command, exception.stage(), exception.errorCode(), channel, keyBase);
+            listener.accept(new LogOutcome(command.collectionId(), false, null, 0, null,
+                    exception.stage(), exception.errorCode()));
         } catch (Exception exception) {
             log.warn("日志收集异常: collectionId={}, msg={}", command.collectionId(), exception.getMessage(), exception);
-            publishFailure(command, "collect", "INTERNAL_ERROR", channel, keyBase);
+            listener.accept(new LogOutcome(command.collectionId(), false, null, 0, null, "collect", "INTERNAL_ERROR"));
         } finally {
             inFlight.set(false);
         }
@@ -178,40 +227,26 @@ public class RmsLogCollector {
         }
     }
 
-    private void publishSuccess(Command command, long fileSize, String sha256,
-                                 ZenohChannel channel, String keyBase) {
+    private void publishLegacy(LogOutcome outcome, ZenohChannel channel, String keyBase) {
         try {
             ObjectNode root = mapper.createObjectNode();
-            root.put("status", 0);
-            root.put("msg", "log collected");
+            root.put("status", outcome.success() ? 0 : 1);
+            root.put("msg", outcome.success() ? "log collected" : "log collect failed");
             root.put("timestamp", Instant.now().toEpochMilli());
             ObjectNode data = root.putObject("data");
-            data.put("collection_id", command.collectionId());
-            data.put("file_name", command.fileName());
-            data.put("file_size", fileSize);
-            data.put("sha256", sha256);
+            data.put("collection_id", outcome.collectionId());
+            if (outcome.success()) {
+                data.put("file_name", outcome.fileName());
+                data.put("file_size", outcome.fileSize());
+                data.put("sha256", outcome.sha256());
+            } else {
+                data.put("stage", outcome.stage());
+                data.put("error_code", outcome.errorCode());
+            }
             publish(root, channel, keyBase);
         } catch (Exception exception) {
-            log.warn("log/report 成功上报失败: collectionId={}, msg={}",
-                    command.collectionId(), exception.getMessage());
-        }
-    }
-
-    private void publishFailure(Command command, String stage, String errorCode,
-                                ZenohChannel channel, String keyBase) {
-        try {
-            ObjectNode root = mapper.createObjectNode();
-            root.put("status", 1);
-            root.put("msg", "log collect failed");
-            root.put("timestamp", Instant.now().toEpochMilli());
-            ObjectNode data = root.putObject("data");
-            data.put("collection_id", command.collectionId());
-            data.put("stage", stage);
-            data.put("error_code", errorCode);
-            publish(root, channel, keyBase);
-        } catch (Exception exception) {
-            log.warn("log/report 失败上报失败: collectionId={}, msg={}",
-                    command.collectionId(), exception.getMessage());
+            log.warn("log/report 上报失败: collectionId={}, msg={}",
+                    outcome.collectionId(), exception.getMessage());
         }
     }
 
@@ -220,33 +255,6 @@ public class RmsLogCollector {
         String payload = mapper.writeValueAsString(root);
         RmsMessageLog.outboundPublish(key, payload);
         channel.putOnce(key, payload);
-    }
-
-    private record Command(String collectionId, String serialNum, String fileName,
-                           String url, String contentType, long expiresAt) {
-    }
-
-    private Command parseCommand(String rawPayload) {
-        JsonNode root;
-        try {
-            root = mapper.readTree(rawPayload == null || rawPayload.isBlank() ? "{}" : rawPayload);
-        } catch (Exception exception) {
-            throw new IllegalArgumentException("payload 不是合法 JSON");
-        }
-        String collectionId = text(root, "collection_id");
-        String serialNum = text(root, "serial_num");
-        String fileName = text(root, "file_name");
-        String url = text(root, "url");
-        String contentType = text(root, "content_type");
-        if (collectionId == null || serialNum == null || fileName == null
-                || url == null || contentType == null) {
-            throw new IllegalArgumentException("collection_id/serial_num/file_name/url/content_type 必填");
-        }
-        long expiresAt = root.path("expires_at").asLong(0);
-        if (expiresAt <= 0) {
-            throw new IllegalArgumentException("expires_at 非法");
-        }
-        return new Command(collectionId, serialNum, fileName, url, contentType, expiresAt);
     }
 
     private BodyReply reject(int status, String errorCode, String collectionId) {

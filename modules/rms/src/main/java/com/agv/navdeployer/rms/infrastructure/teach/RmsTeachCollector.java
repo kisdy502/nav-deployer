@@ -26,6 +26,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -39,6 +40,7 @@ public class RmsTeachCollector {
     private static final int MAX_SAMPLE_FILES = 5;
     private static final long MAX_TOTAL_BYTES = 32L * 1024 * 1024;
     private static final long MSG_ID_MAX = 2_147_483_647L;
+    private static final String RESULT_FILE_NAME = "teach_capture.zip";
 
     private final ObjectMapper mapper;
     private final RmsProperties properties;
@@ -53,6 +55,26 @@ public class RmsTeachCollector {
     public RmsTeachCollector(ObjectMapper mapper, RmsProperties properties) {
         this.mapper = mapper;
         this.properties = properties;
+    }
+
+    public record TeachOutcome(long msgId, String template, String node, String camera, boolean success,
+                               String fileName, long fileSize, String sha256, String message) {
+    }
+
+    public String submit(long msgId, String template, String node, String camera, String uploadUrl,
+                         Consumer<TeachOutcome> listener) {
+        if (template == null || node == null || camera == null || uploadUrl == null
+                || !CAMERAS.contains(camera)) {
+            return "INVALID_REQUEST";
+        }
+        if (!inFlight.compareAndSet(false, true)) {
+            return "COLLECTION_BUSY";
+        }
+        Command command = new Command(msgId, template, node, camera, uploadUrl);
+        worker.execute(() -> execute(command, listener));
+        log.info("teach 采集已受理: msg_id={} template={} node={} camera={}",
+                msgId, template, node, camera);
+        return null;
     }
 
     public ObjectNode handleCapture(String rawPayload, ZenohChannel channel, String keyBase) {
@@ -78,14 +100,11 @@ public class RmsTeachCollector {
             return envelope(msgId, 400,
                     "camera 取值非法: " + camera + "（允许 left-1~3/right-1~3/head/front/back）", null);
         }
-        if (!inFlight.compareAndSet(false, true)) {
+        String rejected = submit(msgId, template, node, camera, uploadUrl,
+                outcome -> publishLegacy(outcome, channel, keyBase));
+        if (rejected != null) {
             return envelope(msgId, 409, "已有进行中的采集，请稍后再试", null);
         }
-
-        Command command = new Command(msgId, template, node, camera, uploadUrl);
-        worker.execute(() -> execute(command, channel, keyBase));
-        log.info("teach/capture 已受理: msg_id={} template={} node={} camera={}",
-                msgId, template, node, camera);
         ObjectNode data = mapper.createObjectNode();
         data.put("template", template);
         data.put("node", node);
@@ -94,18 +113,20 @@ public class RmsTeachCollector {
         return envelope(msgId, 0, "accepted", data);
     }
 
-    private void execute(Command command, ZenohChannel channel, String keyBase) {
+    private void execute(Command command, Consumer<TeachOutcome> listener) {
         try {
             byte[] zip = buildZip(command);
             String sha256 = sha256Hex(zip);
             PresignedUrlPut.put(command.uploadUrl(), zip);
             log.info("teach 采集上传完成: msg_id={} camera={} size={}bytes",
                     command.msgId(), command.camera(), zip.length);
-            publishResult(command, 0, "upload completed", zip.length, sha256, channel, keyBase);
+            listener.accept(new TeachOutcome(command.msgId(), command.template(), command.node(),
+                    command.camera(), true, RESULT_FILE_NAME, zip.length, sha256, null));
         } catch (Exception exception) {
             log.warn("teach 采集上传失败: msg_id={} msg={}", command.msgId(), exception.getMessage());
-            publishResult(command, 1, "upload failed: " + exception.getMessage(),
-                    0, null, channel, keyBase);
+            listener.accept(new TeachOutcome(command.msgId(), command.template(), command.node(),
+                    command.camera(), false, RESULT_FILE_NAME, 0, null,
+                    "upload failed: " + exception.getMessage()));
         } finally {
             inFlight.set(false);
         }
@@ -177,32 +198,31 @@ public class RmsTeachCollector {
         }
     }
 
-    private void publishResult(Command command, int status, String msg, long fileSize,
-                               String sha256, ZenohChannel channel, String keyBase) {
+    private void publishLegacy(TeachOutcome outcome, ZenohChannel channel, String keyBase) {
         try {
             ObjectNode root = mapper.createObjectNode();
-            root.put("template", command.template());
-            root.put("node", command.node());
-            root.put("camera", command.camera());
-            root.put("msg_id", command.msgId());
-            root.put("status", status);
-            root.put("msg", msg);
+            root.put("template", outcome.template());
+            root.put("node", outcome.node());
+            root.put("camera", outcome.camera());
+            root.put("msg_id", outcome.msgId());
+            root.put("status", outcome.success() ? 0 : 1);
+            root.put("msg", outcome.success() ? "upload completed" : outcome.message());
             root.put("timestamp", Instant.now().toEpochMilli());
             ObjectNode data = root.putObject("data");
-            data.put("file_name", "teach_capture.zip");
-            data.put("file_size", fileSize);
-            if (sha256 != null) {
-                data.put("sha256", sha256);
+            data.put("file_name", outcome.fileName());
+            data.put("file_size", outcome.fileSize());
+            if (outcome.sha256() != null) {
+                data.put("sha256", outcome.sha256());
             }
             String key = keyBase + "/teach/result_2d3d_files_uploaded";
             String payload = mapper.writeValueAsString(root);
             RmsMessageLog.outboundPublish(key, payload);
             channel.putOnce(key, payload);
             log.info("teach/result_2d3d_files_uploaded 已通知: msg_id={} status={} key={}",
-                    command.msgId(), status, key);
+                    outcome.msgId(), outcome.success() ? 0 : 1, key);
         } catch (Exception exception) {
             log.warn("teach/result_2d3d_files_uploaded 通知失败: msg_id={} msg={}",
-                    command.msgId(), exception.getMessage());
+                    outcome.msgId(), exception.getMessage());
         }
     }
 

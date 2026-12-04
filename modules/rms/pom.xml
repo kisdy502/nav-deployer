@@ -37,6 +37,16 @@
             <groupId>org.eclipse.zenoh</groupId>
             <artifactId>zenoh-java</artifactId>
         </dependency>
+        <dependency>
+            <groupId>com.zioneer.robotmanager</groupId>
+            <artifactId>robot-connectivity-contract</artifactId>
+            <version>${robot-connectivity.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.zioneer.robotmanager</groupId>
+            <artifactId>robot-connectivity-codec</artifactId>
+            <version>${robot-connectivity.version}</version>
+        </dependency>
     </dependencies>
 
 </project>

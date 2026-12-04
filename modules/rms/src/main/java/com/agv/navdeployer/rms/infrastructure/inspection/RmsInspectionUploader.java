@@ -64,20 +64,49 @@ public class RmsInspectionUploader {
             return BodyReply.failure(400, "payload 解析失败: " + exception.getMessage());
         }
 
-        String finalTaskId = taskId;
-        String finalPathUrl = pathUrl;
+        startUpload(taskId, pathUrl, false, outcome -> notifyLegacy(outcome, channel, publishKeyBase));
+        return BodyReply.success("upload accepted", null);
+    }
+
+    public record UploadOutcome(String taskId, String fileName, long fileSize, String sha256, String errorMessage) {
+        public boolean success() {
+            return errorMessage == null;
+        }
+    }
+
+    public boolean startUpload(String taskId, String uploadUrl, boolean requireKnownTask,
+                               java.util.function.Consumer<UploadOutcome> listener) {
+        if (requireKnownTask && taskRegistry.find(taskId).isEmpty()) {
+            return false;
+        }
         uploadWorker.execute(() -> {
             try {
-                byte[] zip = buildInspectionZip(finalTaskId);
-                uploadToUrl(finalPathUrl, zip);
-                log.info("质检结果文件上传成功: task_id={} url={} size={}bytes", finalTaskId, finalPathUrl, zip.length);
-                publishUploadedNotification(channel, publishKeyBase, finalTaskId, "inspection_result.zip");
+                byte[] zip = buildInspectionZip(taskId);
+                String sha256 = sha256Hex(zip);
+                uploadToUrl(uploadUrl, zip);
+                log.info("质检结果文件上传成功: task_id={} size={}bytes", taskId, zip.length);
+                listener.accept(new UploadOutcome(taskId, "inspection_result.zip", zip.length, sha256, null));
             } catch (Exception exception) {
-                log.warn("质检结果文件上传失败: task_id={} pathUrl={} msg={}", finalTaskId, finalPathUrl, exception.getMessage());
-                publishUploadFailedNotification(channel, publishKeyBase, finalTaskId, exception.getMessage());
+                String reason = exception.getMessage() == null
+                        ? exception.getClass().getSimpleName() : exception.getMessage();
+                log.warn("质检结果文件上传失败: task_id={} msg={}", taskId, reason);
+                listener.accept(new UploadOutcome(taskId, null, 0, null, reason));
             }
         });
-        return BodyReply.success("upload accepted", null);
+        return true;
+    }
+
+    private void notifyLegacy(UploadOutcome outcome, ZenohChannel channel, String keyBase) {
+        if (outcome.success()) {
+            publishUploadedNotification(channel, keyBase, outcome.taskId(), outcome.fileName());
+        } else {
+            publishUploadFailedNotification(channel, keyBase, outcome.taskId(), outcome.errorMessage());
+        }
+    }
+
+    private static String sha256Hex(byte[] body) throws Exception {
+        return java.util.HexFormat.of().formatHex(
+                java.security.MessageDigest.getInstance("SHA-256").digest(body)).toLowerCase(Locale.ROOT);
     }
 
     byte[] buildInspectionZip(String taskId) throws Exception {

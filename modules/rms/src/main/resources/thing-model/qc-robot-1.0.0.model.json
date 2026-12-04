@@ -1,0 +1,2573 @@
+{
+  "robot_type": "qc-robot",
+  "model_version": "1.0.0",
+  "name": "质检机器人",
+  "description": "qc-robot 机器人标准物模型。Action 镜像老本体接口语义：task.* 任务、mapping.* 地图、task_template.* 模板，以及相机/示教/日志/配置/模式/位姿等本体运维；task.result、log.collect.result 事件承载结果。",
+  "properties": [
+    {
+      "id": "battery_level",
+      "name": "电量",
+      "description": "剩余电量百分比",
+      "access": "READ",
+      "data_type": {
+        "type": "int",
+        "min": 0,
+        "max": 100,
+        "unit": "percent"
+      }
+    },
+    {
+      "id": "is_charging",
+      "name": "充电状态",
+      "description": "是否正在充电",
+      "access": "READ",
+      "data_type": {
+        "type": "boolean",
+        "true_text": "是",
+        "false_text": "否",
+        "true_value": "true",
+        "false_value": "false"
+      }
+    },
+    {
+      "id": "battery_detail",
+      "name": "电池包明细",
+      "description": "电池包电压、电流、容量等明细；单位与取值沿用老协议 status/report 的 battery 原值",
+      "access": "READ",
+      "data_type": {
+        "type": "object",
+        "fields": [
+          {
+            "id": "battery_id",
+            "name": "电池ID",
+            "required": false,
+            "data_type": {
+              "type": "string",
+              "max_length": 128
+            }
+          },
+          {
+            "id": "voltage_mv",
+            "name": "电压(mV)",
+            "required": false,
+            "data_type": {
+              "type": "double",
+              "min": 0
+            }
+          },
+          {
+            "id": "current_ma",
+            "name": "电流(mA)，充电为负",
+            "required": false,
+            "data_type": {
+              "type": "double"
+            }
+          },
+          {
+            "id": "capacity_mah",
+            "name": "剩余容量(mAh)",
+            "required": false,
+            "data_type": {
+              "type": "double",
+              "min": 0
+            }
+          },
+          {
+            "id": "design_capacity_mah",
+            "name": "设计容量(mAh)",
+            "required": false,
+            "data_type": {
+              "type": "double",
+              "min": 0
+            }
+          },
+          {
+            "id": "soh_percent",
+            "name": "健康度(%)",
+            "required": false,
+            "data_type": {
+              "type": "double",
+              "min": 0,
+              "max": 100
+            }
+          },
+          {
+            "id": "power_supply_status",
+            "name": "供电状态码",
+            "required": false,
+            "data_type": {
+              "type": "int"
+            }
+          },
+          {
+            "id": "temperature_c",
+            "name": "电池温度(℃)",
+            "required": false,
+            "data_type": {
+              "type": "double"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "position",
+      "name": "位姿",
+      "description": "地图坐标系下的位置与朝向",
+      "access": "READ",
+      "data_type": {
+        "type": "object",
+        "fields": [
+          {
+            "id": "x",
+            "name": "X",
+            "required": true,
+            "data_type": {
+              "type": "double",
+              "scale": 6,
+              "round": "HALF_UP"
+            }
+          },
+          {
+            "id": "y",
+            "name": "Y",
+            "required": true,
+            "data_type": {
+              "type": "double",
+              "scale": 6,
+              "round": "HALF_UP"
+            }
+          },
+          {
+            "id": "yaw",
+            "name": "朝向",
+            "required": true,
+            "data_type": {
+              "type": "double",
+              "scale": 6,
+              "round": "HALF_UP"
+            }
+          },
+          {
+            "id": "map_name",
+            "name": "地图名称",
+            "required": false,
+            "data_type": {
+              "type": "string",
+              "max_length": 128
+            }
+          },
+          {
+            "id": "z",
+            "name": "Z",
+            "required": false,
+            "data_type": {
+              "type": "double"
+            }
+          },
+          {
+            "id": "qx",
+            "name": "四元数X",
+            "required": false,
+            "data_type": {
+              "type": "double"
+            }
+          },
+          {
+            "id": "qy",
+            "name": "四元数Y",
+            "required": false,
+            "data_type": {
+              "type": "double"
+            }
+          },
+          {
+            "id": "qz",
+            "name": "四元数Z",
+            "required": false,
+            "data_type": {
+              "type": "double"
+            }
+          },
+          {
+            "id": "qw",
+            "name": "四元数W",
+            "required": false,
+            "data_type": {
+              "type": "double"
+            }
+          },
+          {
+            "id": "topo_name",
+            "name": "拓扑点名",
+            "required": false,
+            "data_type": {
+              "type": "string",
+              "max_length": 128
+            }
+          },
+          {
+            "id": "status",
+            "name": "定位状态码",
+            "required": false,
+            "data_type": {
+              "type": "int"
+            }
+          },
+          {
+            "id": "timestamp",
+            "name": "定位时间戳",
+            "required": false,
+            "data_type": {
+              "type": "long",
+              "min": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "operating_mode",
+      "name": "运行模式",
+      "description": "机器人当前运行模式，云端可设置",
+      "access": "READ_WRITE",
+      "data_type": {
+        "type": "enum",
+        "enum_values": [
+          {
+            "value": "IDLE",
+            "name": "空闲"
+          },
+          {
+            "value": "MANUAL",
+            "name": "手动"
+          },
+          {
+            "value": "AUTO",
+            "name": "自动"
+          },
+          {
+            "value": "TEACH",
+            "name": "示教"
+          },
+          {
+            "value": "MAPPING",
+            "name": "建图"
+          }
+        ]
+      }
+    },
+    {
+      "id": "task_status",
+      "name": "任务状态",
+      "description": "当前任务生命周期状态",
+      "access": "READ",
+      "data_type": {
+        "type": "enum",
+        "enum_values": [
+          {
+            "value": "IDLE",
+            "name": "空闲"
+          },
+          {
+            "value": "RUNNING",
+            "name": "执行中"
+          },
+          {
+            "value": "PAUSED",
+            "name": "已暂停"
+          },
+          {
+            "value": "COMPLETED",
+            "name": "已完成"
+          },
+          {
+            "value": "FAILED",
+            "name": "失败"
+          },
+          {
+            "value": "CANCELLED",
+            "name": "已取消"
+          }
+        ]
+      }
+    },
+    {
+      "id": "active_task_id",
+      "name": "当前任务ID",
+      "description": "正在执行的任务 ID，无任务时为空字符串",
+      "access": "READ",
+      "data_type": {
+        "type": "string",
+        "max_length": 128
+      }
+    },
+    {
+      "id": "active_action_id",
+      "name": "当前动作ID",
+      "description": "正在执行的 action ID，无任务时为空字符串",
+      "access": "READ",
+      "data_type": {
+        "type": "string",
+        "max_length": 128
+      }
+    },
+    {
+      "id": "agv_status",
+      "name": "底盘状态",
+      "description": "底盘运行状态；取值沿用老协议 status/report 的 agv_status",
+      "access": "READ",
+      "data_type": {
+        "type": "object",
+        "fields": [
+          {
+            "id": "state",
+            "name": "状态",
+            "required": true,
+            "data_type": {
+              "type": "string",
+              "max_length": 64
+            }
+          },
+          {
+            "id": "status_code",
+            "name": "状态码",
+            "required": true,
+            "data_type": {
+              "type": "int"
+            }
+          },
+          {
+            "id": "success",
+            "name": "是否正常",
+            "required": false,
+            "data_type": {
+              "type": "boolean",
+              "true_text": "是",
+              "false_text": "否",
+              "true_value": "true",
+              "false_value": "false"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "error_code",
+      "name": "错误码",
+      "description": "当前故障码，无故障时为空字符串",
+      "access": "READ",
+      "data_type": {
+        "type": "string",
+        "max_length": 128
+      }
+    },
+    {
+      "id": "error_message",
+      "name": "错误描述",
+      "description": "当前故障描述，无故障时为空字符串",
+      "access": "READ",
+      "data_type": {
+        "type": "string",
+        "max_length": 512
+      }
+    },
+    {
+      "id": "uptime_ms",
+      "name": "运行时长",
+      "description": "机器人本次启动以来的毫秒数",
+      "access": "READ",
+      "data_type": {
+        "type": "long",
+        "min": 0,
+        "unit": "ms"
+      }
+    },
+    {
+      "id": "system",
+      "name": "主机系统信息",
+      "description": "主机 CPU、内存、系统版本；内存单位 KB，沿用老协议 status/report 的 memory / system 原值",
+      "access": "READ",
+      "data_type": {
+        "type": "object",
+        "fields": [
+          {
+            "id": "arch",
+            "name": "架构",
+            "required": false,
+            "data_type": {
+              "type": "string",
+              "max_length": 64
+            }
+          },
+          {
+            "id": "hostname",
+            "name": "主机名",
+            "required": false,
+            "data_type": {
+              "type": "string",
+              "max_length": 256
+            }
+          },
+          {
+            "id": "os",
+            "name": "操作系统",
+            "required": false,
+            "data_type": {
+              "type": "string",
+              "max_length": 256
+            }
+          },
+          {
+            "id": "cpu_count",
+            "name": "CPU核数",
+            "required": false,
+            "data_type": {
+              "type": "int",
+              "min": 0
+            }
+          },
+          {
+            "id": "cpu_usage_percent",
+            "name": "CPU使用率(%)",
+            "required": false,
+            "data_type": {
+              "type": "double",
+              "min": 0,
+              "max": 100
+            }
+          },
+          {
+            "id": "memory_total_kb",
+            "name": "内存总量(KB)",
+            "required": false,
+            "data_type": {
+              "type": "long",
+              "min": 0
+            }
+          },
+          {
+            "id": "memory_used_kb",
+            "name": "已用内存(KB)",
+            "required": false,
+            "data_type": {
+              "type": "long",
+              "min": 0
+            }
+          },
+          {
+            "id": "memory_available_kb",
+            "name": "可用内存(KB)",
+            "required": false,
+            "data_type": {
+              "type": "long",
+              "min": 0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "temperatures",
+      "name": "温度传感器",
+      "description": "各温度传感器读数；与老协议 status/report 的 temperature[] 对应",
+      "access": "READ",
+      "data_type": {
+        "type": "array",
+        "min_length": 0,
+        "max_length": 32,
+        "element_type": {
+          "type": "object",
+          "fields": [
+            {
+              "id": "sensor",
+              "name": "传感器位置",
+              "required": true,
+              "data_type": {
+                "type": "string",
+                "max_length": 64
+              }
+            },
+            {
+              "id": "value_c",
+              "name": "温度(℃)",
+              "required": true,
+              "data_type": {
+                "type": "double"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "ip_address",
+      "name": "IP地址",
+      "description": "机器人上报用的 IP 地址",
+      "access": "READ",
+      "data_type": {
+        "type": "string",
+        "max_length": 64
+      }
+    },
+    {
+      "id": "firmware_version",
+      "name": "固件版本",
+      "description": "机器人软件版本",
+      "access": "READ",
+      "data_type": {
+        "type": "string",
+        "max_length": 64
+      }
+    }
+  ],
+  "events": [
+    {
+      "id": "task.result",
+      "type": "info",
+      "name": "任务结果",
+      "description": "任务 action 状态变化时上报；进入 ACK 名单",
+      "output": {
+        "type": "object",
+        "fields": [
+          {
+            "id": "task_id",
+            "name": "任务ID",
+            "required": true,
+            "data_type": {
+              "type": "string",
+              "max_length": 128
+            }
+          },
+          {
+            "id": "action_id",
+            "name": "动作ID",
+            "required": true,
+            "data_type": {
+              "type": "string",
+              "max_length": 128
+            }
+          },
+          {
+            "id": "action_type",
+            "name": "动作类型",
+            "required": false,
+            "data_type": {
+              "type": "string",
+              "max_length": 64
+            }
+          },
+          {
+            "id": "action_status",
+            "name": "动作状态",
+            "required": true,
+            "data_type": {
+              "type": "enum",
+              "enum_values": [
+                {
+                  "value": "IDLE",
+                  "name": "空闲"
+                },
+                {
+                  "value": "RUNNING",
+                  "name": "执行中"
+                },
+                {
+                  "value": "PAUSED",
+                  "name": "已暂停"
+                },
+                {
+                  "value": "COMPLETED",
+                  "name": "已完成"
+                },
+                {
+                  "value": "FAILED",
+                  "name": "失败"
+                },
+                {
+                  "value": "CANCELLED",
+                  "name": "已取消"
+                }
+              ]
+            }
+          },
+          {
+            "id": "msg",
+            "name": "说明",
+            "required": false,
+            "data_type": {
+              "type": "string",
+              "max_length": 512
+            }
+          },
+          {
+            "id": "timestamp",
+            "name": "状态时间",
+            "required": true,
+            "data_type": {
+              "type": "long",
+              "min": 0,
+              "unit": "ms"
+            }
+          },
+          {
+            "id": "result_report",
+            "name": "质检结果报告(JSON)",
+            "required": false,
+            "data_type": {
+              "type": "text"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "task.result_files.uploaded",
+      "type": "info",
+      "name": "任务结果文件上传结果",
+      "description": "机器人把质检结果文件上传到 upload_url 后上报一次；进入 ACK 名单，任务流服务消费",
+      "output": {
+        "type": "object",
+        "fields": [
+          {
+            "id": "task_id",
+            "name": "任务ID",
+            "required": true,
+            "data_type": {
+              "type": "string",
+              "max_length": 128
+            }
+          },
+          {
+            "id": "action_id",
+            "name": "动作ID",
+            "required": false,
+            "data_type": {
+              "type": "string",
+              "max_length": 128
+            }
+          },
+          {
+            "id": "result",
+            "name": "结果",
+            "required": true,
+            "data_type": {
+              "type": "enum",
+              "enum_values": [
+                {
+                  "value": "SUCCEEDED",
+                  "name": "成功"
+                },
+                {
+                  "value": "FAILED",
+                  "name": "失败"
+                }
+              ]
+            }
+          },
+          {
+            "id": "file_name",
+            "name": "文件名",
+            "required": false,
+            "data_type": {
+              "type": "string",
+              "max_length": 256
+            }
+          },
+          {
+            "id": "file_size",
+            "name": "文件大小(字节)",
+            "required": false,
+            "data_type": {
+              "type": "long",
+              "min": 0,
+              "unit": "byte"
+            }
+          },
+          {
+            "id": "sha256",
+            "name": "文件SHA-256",
+            "required": false,
+            "data_type": {
+              "type": "string",
+              "max_length": 64
+            }
+          },
+          {
+            "id": "msg",
+            "name": "说明",
+            "required": false,
+            "data_type": {
+              "type": "string",
+              "max_length": 512
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "teach.capture.result",
+      "type": "info",
+      "name": "示教采集结果",
+      "description": "示教 2D/3D 采集文件上传到 upload_url 后上报一次；进入 ACK 名单，任务流服务消费",
+      "output": {
+        "type": "object",
+        "fields": [
+          {
+            "id": "template",
+            "name": "任务模板名称",
+            "required": true,
+            "data_type": {
+              "type": "string",
+              "max_length": 128
+            }
+          },
+          {
+            "id": "node",
+            "name": "节点名称",
+            "required": true,
+            "data_type": {
+              "type": "string",
+              "max_length": 128
+            }
+          },
+          {
+            "id": "camera",
+            "name": "相机",
+            "required": true,
+            "data_type": {
+              "type": "enum",
+              "enum_values": [
+                {
+                  "value": "left-1",
+                  "name": "左侧相机1"
+                },
+                {
+                  "value": "left-2",
+                  "name": "左侧相机2"
+                },
+                {
+                  "value": "left-3",
+                  "name": "左侧相机3"
+                },
+                {
+                  "value": "right-1",
+                  "name": "右侧相机1"
+                },
+                {
+                  "value": "right-2",
+                  "name": "右侧相机2"
+                },
+                {
+                  "value": "right-3",
+                  "name": "右侧相机3"
+                },
+                {
+                  "value": "head",
+                  "name": "头部相机"
+                },
+                {
+                  "value": "front",
+                  "name": "前向相机"
+                },
+                {
+                  "value": "back",
+                  "name": "后向相机"
+                }
+              ]
+            }
+          },
+          {
+            "id": "result",
+            "name": "结果",
+            "required": true,
+            "data_type": {
+              "type": "enum",
+              "enum_values": [
+                {
+                  "value": "SUCCEEDED",
+                  "name": "成功"
+                },
+                {
+                  "value": "FAILED",
+                  "name": "失败"
+                }
+              ]
+            }
+          },
+          {
+            "id": "file_name",
+            "name": "文件名",
+            "required": false,
+            "data_type": {
+              "type": "string",
+              "max_length": 256
+            }
+          },
+          {
+            "id": "file_size",
+            "name": "文件大小(字节)",
+            "required": false,
+            "data_type": {
+              "type": "long",
+              "min": 0,
+              "unit": "byte"
+            }
+          },
+          {
+            "id": "sha256",
+            "name": "文件SHA-256",
+            "required": false,
+            "data_type": {
+              "type": "string",
+              "max_length": 64
+            }
+          },
+          {
+            "id": "msg",
+            "name": "说明",
+            "required": false,
+            "data_type": {
+              "type": "string",
+              "max_length": 512
+            }
+          }
+        ]
+      }
+    },
+
+    {
+      "id": "log.collect.result",
+      "type": "info",
+      "name": "日志采集结果",
+      "description": "日志采集到终态时上报一次；进入 ACK 名单",
+      "output": {
+        "type": "object",
+        "fields": [
+          {
+            "id": "collection_id",
+            "name": "采集ID",
+            "required": true,
+            "data_type": {
+              "type": "string",
+              "max_length": 64
+            }
+          },
+          {
+            "id": "result",
+            "name": "结果",
+            "required": true,
+            "data_type": {
+              "type": "enum",
+              "enum_values": [
+                {
+                  "value": "SUCCEEDED",
+                  "name": "成功"
+                },
+                {
+                  "value": "FAILED",
+                  "name": "失败"
+                }
+              ]
+            }
+          },
+          {
+            "id": "file_name",
+            "name": "文件名",
+            "required": false,
+            "data_type": {
+              "type": "string",
+              "max_length": 256
+            }
+          },
+          {
+            "id": "file_size",
+            "name": "文件大小(字节)",
+            "required": false,
+            "data_type": {
+              "type": "long",
+              "min": 0,
+              "unit": "byte"
+            }
+          },
+          {
+            "id": "sha256",
+            "name": "文件SHA-256",
+            "required": false,
+            "data_type": {
+              "type": "string",
+              "max_length": 64
+            }
+          },
+          {
+            "id": "stage",
+            "name": "失败阶段",
+            "required": false,
+            "data_type": {
+              "type": "enum",
+              "enum_values": [
+                {
+                  "value": "COLLECT",
+                  "name": "采集"
+                },
+                {
+                  "value": "COMPRESS",
+                  "name": "压缩"
+                },
+                {
+                  "value": "UPLOAD",
+                  "name": "上传"
+                }
+              ]
+            }
+          },
+          {
+            "id": "error_code",
+            "name": "错误码",
+            "required": false,
+            "data_type": {
+              "type": "string",
+              "max_length": 64
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "fault.raised",
+      "type": "fault",
+      "name": "故障发生",
+      "description": "机器人检测到故障时上报一次",
+      "output": {
+        "type": "object",
+        "fields": [
+          {
+            "id": "code",
+            "name": "故障码",
+            "required": true,
+            "data_type": {
+              "type": "string",
+              "max_length": 128
+            }
+          },
+          {
+            "id": "message",
+            "name": "故障描述",
+            "required": false,
+            "data_type": {
+              "type": "string",
+              "max_length": 512
+            }
+          },
+          {
+            "id": "level",
+            "name": "等级",
+            "required": true,
+            "data_type": {
+              "type": "int",
+              "min": 0,
+              "max": 5
+            }
+          },
+          {
+            "id": "timestamp",
+            "name": "发生时间",
+            "required": true,
+            "data_type": {
+              "type": "long",
+              "min": 0,
+              "unit": "ms"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "fault.cleared",
+      "type": "fault",
+      "name": "故障恢复",
+      "description": "故障解除时上报一次，code 与 fault.raised 对应",
+      "output": {
+        "type": "object",
+        "fields": [
+          {
+            "id": "code",
+            "name": "故障码",
+            "required": true,
+            "data_type": {
+              "type": "string",
+              "max_length": 128
+            }
+          },
+          {
+            "id": "timestamp",
+            "name": "恢复时间",
+            "required": true,
+            "data_type": {
+              "type": "long",
+              "min": 0,
+              "unit": "ms"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "wakeup.detected",
+      "type": "info",
+      "name": "检测到唤醒",
+      "description": "视觉 / 语音 / 人工唤醒",
+      "output": {
+        "type": "object",
+        "fields": [
+          {
+            "id": "source",
+            "name": "唤醒来源",
+            "required": true,
+            "data_type": {
+              "type": "enum",
+              "enum_values": [
+                {
+                  "value": "VISION",
+                  "name": "视觉"
+                },
+                {
+                  "value": "VOICE",
+                  "name": "语音"
+                },
+                {
+                  "value": "MANUAL",
+                  "name": "人工"
+                }
+              ]
+            }
+          },
+          {
+            "id": "direction",
+            "name": "方位角",
+            "required": false,
+            "data_type": {
+              "type": "double",
+              "min": 0,
+              "max": 360,
+              "unit": "degree"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "actions": [
+    {
+      "id": "task.add",
+      "name": "添加任务",
+      "description": "登记一个待执行任务，对应老本体 task/add",
+      "input": {
+        "type": "object",
+        "fields": [
+          {
+            "id": "task_id",
+            "name": "任务ID",
+            "required": true,
+            "data_type": {
+              "type": "string",
+              "max_length": 128
+            }
+          },
+          {
+            "id": "template_id",
+            "name": "模板ID",
+            "required": false,
+            "data_type": {
+              "type": "string",
+              "max_length": 128
+            }
+          },
+          {
+            "id": "template_code",
+            "name": "模板编码",
+            "required": false,
+            "data_type": {
+              "type": "string",
+              "max_length": 128
+            }
+          },
+          {
+            "id": "task_template_type",
+            "name": "模板类型",
+            "required": false,
+            "data_type": {
+              "type": "string",
+              "max_length": 128
+            }
+          },
+          {
+            "id": "action_id",
+            "name": "动作ID",
+            "required": true,
+            "data_type": {
+              "type": "string",
+              "max_length": 128
+            }
+          },
+          {
+            "id": "task_type",
+            "name": "任务类型",
+            "required": true,
+            "data_type": {
+              "type": "enum",
+              "enum_values": [
+                {
+                  "value": "NAVIGATE",
+                  "name": "导航"
+                },
+                {
+                  "value": "ACTION",
+                  "name": "动作"
+                }
+              ]
+            }
+          },
+          {
+            "id": "parameters",
+            "name": "任务参数",
+            "required": false,
+            "data_type": {
+              "type": "object",
+              "fields": [
+                {
+                  "id": "need_zero_pose",
+                  "name": "是否归零位",
+                  "required": false,
+                  "data_type": {
+                    "type": "boolean",
+                    "true_text": "是",
+                    "false_text": "否",
+                    "true_value": "true",
+                    "false_value": "false"
+                  }
+                },
+                {
+                  "id": "destination",
+                  "name": "目标点",
+                  "required": false,
+                  "data_type": {
+                    "type": "object",
+                    "fields": [
+                      {
+                        "id": "x",
+                        "name": "X",
+                        "required": false,
+                        "data_type": {
+                          "type": "double"
+                        }
+                      },
+                      {
+                        "id": "y",
+                        "name": "Y",
+                        "required": false,
+                        "data_type": {
+                          "type": "double"
+                        }
+                      },
+                      {
+                        "id": "yaw",
+                        "name": "朝向",
+                        "required": false,
+                        "data_type": {
+                          "type": "double"
+                        }
+                      },
+                      {
+                        "id": "topo_name",
+                        "name": "拓扑点名",
+                        "required": false,
+                        "data_type": {
+                          "type": "string",
+                          "max_length": 128
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "id": "speed_limit",
+                  "name": "速度限制",
+                  "required": false,
+                  "data_type": {
+                    "type": "double",
+                    "min": 0,
+                    "unit": "m/s"
+                  }
+                },
+                {
+                  "id": "map_name",
+                  "name": "地图名称",
+                  "required": false,
+                  "data_type": {
+                    "type": "string",
+                    "max_length": 128
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "output": {
+        "type": "object",
+        "fields": []
+      }
+    },
+    {
+      "id": "task.start",
+      "name": "启动任务",
+      "description": "启动已登记的任务，对应老本体 task/start",
+      "input": {
+        "type": "object",
+        "fields": [
+          {
+            "id": "task_id",
+            "name": "任务ID",
+            "required": true,
+            "data_type": {
+              "type": "string",
+              "max_length": 128
+            }
+          },
+          {
+            "id": "action_id",
+            "name": "动作ID",
+            "required": false,
+            "data_type": {
+              "type": "string",
+              "max_length": 128
+            }
+          },
+          {
+            "id": "task_type",
+            "name": "任务类型",
+            "required": false,
+            "data_type": {
+              "type": "enum",
+              "enum_values": [
+                {
+                  "value": "NAVIGATE",
+                  "name": "导航"
+                },
+                {
+                  "value": "ACTION",
+                  "name": "动作"
+                }
+              ]
+            }
+          },
+          {
+            "id": "conflict_action",
+            "name": "冲突策略",
+            "required": false,
+            "data_type": {
+              "type": "enum",
+              "enum_values": [
+                {
+                  "value": "WAIT",
+                  "name": "等待当前任务"
+                },
+                {
+                  "value": "STOP_CURRENT",
+                  "name": "终止当前任务"
+                },
+                {
+                  "value": "PAUSE_CURRENT",
+                  "name": "暂停当前任务"
+                },
+                {
+                  "value": "FAIL",
+                  "name": "直接失败"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "output": {
+        "type": "object",
+        "fields": []
+      }
+    },
+    {
+      "id": "task.pause",
+      "name": "暂停任务",
+      "description": "对应老本体 task/pause",
+      "input": {
+        "type": "object",
+        "fields": [
+          {
+            "id": "task_id",
+            "name": "任务ID",
+            "required": true,
+            "data_type": {
+              "type": "string",
+              "max_length": 128
+            }
+          },
+          {
+            "id": "action_id",
+            "name": "动作ID",
+            "required": false,
+            "data_type": {
+              "type": "string",
+              "max_length": 128
+            }
+          }
+        ]
+      },
+      "output": {
+        "type": "object",
+        "fields": []
+      }
+    },
+    {
+      "id": "task.resume",
+      "name": "恢复任务",
+      "description": "对应老本体 task/resume",
+      "input": {
+        "type": "object",
+        "fields": [
+          {
+            "id": "task_id",
+            "name": "任务ID",
+            "required": true,
+            "data_type": {
+              "type": "string",
+              "max_length": 128
+            }
+          },
+          {
+            "id": "action_id",
+            "name": "动作ID",
+            "required": false,
+            "data_type": {
+              "type": "string",
+              "max_length": 128
+            }
+          }
+        ]
+      },
+      "output": {
+        "type": "object",
+        "fields": []
+      }
+    },
+    {
+      "id": "task.stop",
+      "name": "停止任务",
+      "description": "对应老本体 task/stop",
+      "input": {
+        "type": "object",
+        "fields": [
+          {
+            "id": "task_id",
+            "name": "任务ID",
+            "required": true,
+            "data_type": {
+              "type": "string",
+              "max_length": 128
+            }
+          },
+          {
+            "id": "action_id",
+            "name": "动作ID",
+            "required": false,
+            "data_type": {
+              "type": "string",
+              "max_length": 128
+            }
+          }
+        ]
+      },
+      "output": {
+        "type": "object",
+        "fields": []
+      }
+    },
+    {
+      "id": "task.delete",
+      "name": "删除任务",
+      "description": "对应老本体 task/delete",
+      "input": {
+        "type": "object",
+        "fields": [
+          {
+            "id": "task_id",
+            "name": "任务ID",
+            "required": true,
+            "data_type": {
+              "type": "string",
+              "max_length": 128
+            }
+          },
+          {
+            "id": "action_id",
+            "name": "动作ID",
+            "required": false,
+            "data_type": {
+              "type": "string",
+              "max_length": 128
+            }
+          }
+        ]
+      },
+      "output": {
+        "type": "object",
+        "fields": []
+      }
+    },
+    {
+      "id": "task.status",
+      "name": "查询任务状态",
+      "description": "对应老本体 task/status",
+      "input": {
+        "type": "object",
+        "fields": [
+          {
+            "id": "task_id",
+            "name": "任务ID",
+            "required": true,
+            "data_type": {
+              "type": "string",
+              "max_length": 128
+            }
+          },
+          {
+            "id": "action_id",
+            "name": "动作ID",
+            "required": false,
+            "data_type": {
+              "type": "string",
+              "max_length": 128
+            }
+          }
+        ]
+      },
+      "output": {
+        "type": "object",
+        "fields": [
+          {
+            "id": "action_status",
+            "name": "动作状态",
+            "required": true,
+            "data_type": {
+              "type": "enum",
+              "enum_values": [
+                {
+                  "value": "IDLE",
+                  "name": "空闲"
+                },
+                {
+                  "value": "RUNNING",
+                  "name": "执行中"
+                },
+                {
+                  "value": "PAUSED",
+                  "name": "已暂停"
+                },
+                {
+                  "value": "COMPLETED",
+                  "name": "已完成"
+                },
+                {
+                  "value": "FAILED",
+                  "name": "失败"
+                },
+                {
+                  "value": "CANCELLED",
+                  "name": "已取消"
+                }
+              ]
+            }
+          },
+          {
+            "id": "msg",
+            "name": "说明",
+            "required": false,
+            "data_type": {
+              "type": "string",
+              "max_length": 512
+            }
+          },
+          {
+            "id": "update_time",
+            "name": "更新时间",
+            "required": false,
+            "data_type": {
+              "type": "long",
+              "min": 0,
+              "unit": "ms"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "task.result_files.upload_start",
+      "name": "启动结果文件上传",
+      "description": "对应老本体 task/result_files_upload_start：受理即回，机器人把质检结果文件 PUT 到 upload_url 后上报 task.result_files.uploaded",
+      "input": {
+        "type": "object",
+        "fields": [
+          {
+            "id": "task_id",
+            "name": "任务ID",
+            "required": true,
+            "data_type": {
+              "type": "string",
+              "max_length": 128
+            }
+          },
+          {
+            "id": "action_id",
+            "name": "动作ID",
+            "required": false,
+            "data_type": {
+              "type": "string",
+              "max_length": 128
+            }
+          },
+          {
+            "id": "upload_url",
+            "name": "上传地址",
+            "required": true,
+            "data_type": {
+              "type": "string",
+              "max_length": 2048
+            }
+          }
+        ]
+      },
+      "output": {
+        "type": "object",
+        "fields": []
+      }
+    },
+    {
+      "id": "mapping.start",
+      "name": "启动建图",
+      "description": "对应老本体 start_mapping",
+      "input": {
+        "type": "object",
+        "fields": [
+          {
+            "id": "map_name",
+            "name": "地图名称",
+            "required": false,
+            "data_type": {
+              "type": "string",
+              "max_length": 512
+            }
+          }
+        ]
+      },
+      "output": {
+        "type": "object",
+        "fields": []
+      }
+    },
+    {
+      "id": "mapping.stop",
+      "name": "停止建图并保存",
+      "description": "对应老本体 stop_mapping",
+      "input": {
+        "type": "object",
+        "fields": [
+          {
+            "id": "map_name",
+            "name": "地图名称",
+            "required": false,
+            "data_type": {
+              "type": "string",
+              "max_length": 512
+            }
+          }
+        ]
+      },
+      "output": {
+        "type": "object",
+        "fields": []
+      }
+    },
+    {
+      "id": "mapping.status",
+      "name": "查询建图状态",
+      "description": "对应老本体 mapping/status",
+      "input": {
+        "type": "object",
+        "fields": []
+      },
+      "output": {
+        "type": "object",
+        "fields": [
+          {
+            "id": "work_mode",
+            "name": "工作模式",
+            "required": true,
+            "data_type": {
+              "type": "enum",
+              "enum_values": [
+                {
+                  "value": "LOCATE",
+                  "name": "定位"
+                },
+                {
+                  "value": "MAPPING",
+                  "name": "建图"
+                },
+                {
+                  "value": "EXPAND",
+                  "name": "扩图"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "mapping.list",
+      "name": "地图列表",
+      "description": "对应老本体 mapping/list",
+      "input": {
+        "type": "object",
+        "fields": []
+      },
+      "output": {
+        "type": "object",
+        "fields": [
+          {
+            "id": "map_names",
+            "name": "地图名称列表",
+            "required": true,
+            "data_type": {
+              "type": "array",
+              "min_length": 0,
+              "max_length": 256,
+              "element_type": {
+                "type": "string",
+                "max_length": 512
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "mapping.current.get",
+      "name": "查询当前地图",
+      "description": "对应老本体 mapping/current",
+      "input": {
+        "type": "object",
+        "fields": []
+      },
+      "output": {
+        "type": "object",
+        "fields": [
+          {
+            "id": "map_name",
+            "name": "地图名称",
+            "required": true,
+            "data_type": {
+              "type": "string",
+              "max_length": 512
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "mapping.change",
+      "name": "切换当前地图",
+      "description": "对应老本体 mapping/change、mapping/current/set",
+      "input": {
+        "type": "object",
+        "fields": [
+          {
+            "id": "map_name",
+            "name": "地图名称",
+            "required": true,
+            "data_type": {
+              "type": "string",
+              "max_length": 512
+            }
+          }
+        ]
+      },
+      "output": {
+        "type": "object",
+        "fields": []
+      }
+    },
+    {
+      "id": "mapping.delete",
+      "name": "删除地图",
+      "description": "对应老本体 mapping/delete",
+      "input": {
+        "type": "object",
+        "fields": [
+          {
+            "id": "map_name",
+            "name": "地图名称",
+            "required": true,
+            "data_type": {
+              "type": "string",
+              "max_length": 512
+            }
+          }
+        ]
+      },
+      "output": {
+        "type": "object",
+        "fields": []
+      }
+    },
+    {
+      "id": "mapping.import",
+      "name": "下载云端地图并导入",
+      "description": "对应老本体 mapping/download：机器人从 map_url 下载地图包并导入",
+      "input": {
+        "type": "object",
+        "fields": [
+          {
+            "id": "map_name",
+            "name": "地图名称",
+            "required": true,
+            "data_type": {
+              "type": "string",
+              "max_length": 512
+            }
+          },
+          {
+            "id": "map_url",
+            "name": "地图包下载地址",
+            "required": true,
+            "data_type": {
+              "type": "string",
+              "max_length": 2048
+            }
+          }
+        ]
+      },
+      "output": {
+        "type": "object",
+        "fields": [
+          {
+            "id": "map_id",
+            "name": "地图ID",
+            "required": true,
+            "data_type": {
+              "type": "string",
+              "max_length": 128
+            }
+          },
+          {
+            "id": "map_name",
+            "name": "地图名称",
+            "required": true,
+            "data_type": {
+              "type": "string",
+              "max_length": 512
+            }
+          },
+          {
+            "id": "robot_installed",
+            "name": "机器人侧已安装原生地图",
+            "required": true,
+            "data_type": {
+              "type": "boolean",
+              "true_text": "是",
+              "false_text": "否",
+              "true_value": "true",
+              "false_value": "false"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "mapping.export",
+      "name": "导出地图并上传云端",
+      "description": "对应老本体 mapping/get：机器人导出地图包并上传到 upload_url",
+      "input": {
+        "type": "object",
+        "fields": [
+          {
+            "id": "map_name",
+            "name": "地图名称",
+            "required": true,
+            "data_type": {
+              "type": "string",
+              "max_length": 512
+            }
+          },
+          {
+            "id": "upload_url",
+            "name": "上传地址",
+            "required": true,
+            "data_type": {
+              "type": "string",
+              "max_length": 2048
+            }
+          },
+          {
+            "id": "method",
+            "name": "上传请求方法",
+            "required": true,
+            "data_type": {
+              "type": "enum",
+              "enum_values": [
+                {
+                  "value": "POST",
+                  "name": "POST"
+                },
+                {
+                  "value": "PUT",
+                  "name": "PUT"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "output": {
+        "type": "object",
+        "fields": [
+          {
+            "id": "native_included",
+            "name": "是否包含原生地图",
+            "required": true,
+            "data_type": {
+              "type": "boolean",
+              "true_text": "是",
+              "false_text": "否",
+              "true_value": "true",
+              "false_value": "false"
+            }
+          },
+          {
+            "id": "file_size",
+            "name": "文件大小(字节)",
+            "required": false,
+            "data_type": {
+              "type": "long",
+              "min": 0,
+              "unit": "byte"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "agv.relocate",
+      "name": "重定位",
+      "description": "对应老本体 agv/relocate",
+      "input": {
+        "type": "object",
+        "fields": [
+          {
+            "id": "x",
+            "name": "X坐标(米)",
+            "required": true,
+            "data_type": {
+              "type": "double"
+            }
+          },
+          {
+            "id": "y",
+            "name": "Y坐标(米)",
+            "required": true,
+            "data_type": {
+              "type": "double"
+            }
+          },
+          {
+            "id": "theta",
+            "name": "朝向角(弧度)",
+            "required": true,
+            "data_type": {
+              "type": "double"
+            }
+          }
+        ]
+      },
+      "output": {
+        "type": "object",
+        "fields": []
+      }
+    },
+    {
+      "id": "task_template.add",
+      "name": "下发任务模板",
+      "description": "对应老本体 task_template/add",
+      "input": {
+        "type": "object",
+        "fields": [
+          {
+            "id": "template_id",
+            "name": "模板ID",
+            "required": true,
+            "data_type": {
+              "type": "string",
+              "max_length": 128
+            }
+          },
+          {
+            "id": "template_code",
+            "name": "模板编码",
+            "required": true,
+            "data_type": {
+              "type": "string",
+              "max_length": 128
+            }
+          },
+          {
+            "id": "template_file_url",
+            "name": "模板文件下载地址",
+            "required": true,
+            "data_type": {
+              "type": "string",
+              "max_length": 2048
+            }
+          },
+          {
+            "id": "template_description",
+            "name": "模板描述",
+            "required": false,
+            "data_type": {
+              "type": "string",
+              "max_length": 512
+            }
+          },
+          {
+            "id": "capture_files_url",
+            "name": "采集文件下载地址",
+            "required": false,
+            "data_type": {
+              "type": "array",
+              "min_length": 0,
+              "max_length": 16,
+              "element_type": {
+                "type": "string",
+                "max_length": 2048
+              }
+            }
+          }
+        ]
+      },
+      "output": {
+        "type": "object",
+        "fields": []
+      }
+    },
+    {
+      "id": "task_template.list",
+      "name": "查询任务模板",
+      "description": "对应老本体 task_template/query",
+      "input": {
+        "type": "object",
+        "fields": [
+          {
+            "id": "template_id",
+            "name": "模板ID",
+            "required": false,
+            "data_type": {
+              "type": "string",
+              "max_length": 128
+            }
+          }
+        ]
+      },
+      "output": {
+        "type": "object",
+        "fields": [
+          {
+            "id": "templates",
+            "name": "模板列表",
+            "required": true,
+            "data_type": {
+              "type": "array",
+              "min_length": 0,
+              "max_length": 512,
+              "element_type": {
+                "type": "object",
+                "fields": [
+                  {
+                    "id": "template_id",
+                    "name": "模板ID",
+                    "required": true,
+                    "data_type": {
+                      "type": "string",
+                      "max_length": 128
+                    }
+                  },
+                  {
+                    "id": "template_code",
+                    "name": "模板编码",
+                    "required": true,
+                    "data_type": {
+                      "type": "string",
+                      "max_length": 128
+                    }
+                  },
+                  {
+                    "id": "template_type",
+                    "name": "模板类型",
+                    "required": false,
+                    "data_type": {
+                      "type": "string",
+                      "max_length": 64
+                    }
+                  },
+                  {
+                    "id": "template_description",
+                    "name": "模板描述",
+                    "required": false,
+                    "data_type": {
+                      "type": "string",
+                      "max_length": 512
+                    }
+                  },
+                  {
+                    "id": "template_add_time",
+                    "name": "模板添加时间",
+                    "required": false,
+                    "data_type": {
+                      "type": "string",
+                      "max_length": 64
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "task_template.delete",
+      "name": "删除任务模板",
+      "description": "对应老本体 task_template/delete",
+      "input": {
+        "type": "object",
+        "fields": [
+          {
+            "id": "template_id",
+            "name": "模板ID",
+            "required": true,
+            "data_type": {
+              "type": "string",
+              "max_length": 128
+            }
+          }
+        ]
+      },
+      "output": {
+        "type": "object",
+        "fields": []
+      }
+    },
+    {
+      "id": "camera.control",
+      "name": "视频流开关",
+      "description": "对应老本体 camera",
+      "input": {
+        "type": "object",
+        "fields": [
+          {
+            "id": "camera",
+            "name": "相机",
+            "required": true,
+            "data_type": {
+              "type": "enum",
+              "enum_values": [
+                {
+                  "value": "left-1",
+                  "name": "左侧相机1"
+                },
+                {
+                  "value": "left-2",
+                  "name": "左侧相机2"
+                },
+                {
+                  "value": "left-3",
+                  "name": "左侧相机3"
+                },
+                {
+                  "value": "right-1",
+                  "name": "右侧相机1"
+                },
+                {
+                  "value": "right-2",
+                  "name": "右侧相机2"
+                },
+                {
+                  "value": "right-3",
+                  "name": "右侧相机3"
+                },
+                {
+                  "value": "head",
+                  "name": "头部相机"
+                },
+                {
+                  "value": "front",
+                  "name": "前向相机"
+                },
+                {
+                  "value": "back",
+                  "name": "后向相机"
+                },
+                {
+                  "value": "all",
+                  "name": "全部相机"
+                }
+              ]
+            }
+          },
+          {
+            "id": "enable",
+            "name": "是否开启",
+            "required": true,
+            "data_type": {
+              "type": "boolean",
+              "true_text": "是",
+              "false_text": "否",
+              "true_value": "true",
+              "false_value": "false"
+            }
+          },
+          {
+            "id": "url",
+            "name": "推流地址",
+            "required": false,
+            "data_type": {
+              "type": "string",
+              "max_length": 2048
+            }
+          }
+        ]
+      },
+      "output": {
+        "type": "object",
+        "fields": []
+      }
+    },
+    {
+      "id": "teach.capture",
+      "name": "示教数据采集",
+      "description": "对应老本体 teach/capture：受理即回，机器人采集后 PUT 到 upload_url",
+      "input": {
+        "type": "object",
+        "fields": [
+          {
+            "id": "template",
+            "name": "任务模板名称",
+            "required": true,
+            "data_type": {
+              "type": "string",
+              "max_length": 128
+            }
+          },
+          {
+            "id": "node",
+            "name": "节点名称",
+            "required": true,
+            "data_type": {
+              "type": "string",
+              "max_length": 128
+            }
+          },
+          {
+            "id": "camera",
+            "name": "相机",
+            "required": true,
+            "data_type": {
+              "type": "enum",
+              "enum_values": [
+                {
+                  "value": "left-1",
+                  "name": "左侧相机1"
+                },
+                {
+                  "value": "left-2",
+                  "name": "左侧相机2"
+                },
+                {
+                  "value": "left-3",
+                  "name": "左侧相机3"
+                },
+                {
+                  "value": "right-1",
+                  "name": "右侧相机1"
+                },
+                {
+                  "value": "right-2",
+                  "name": "右侧相机2"
+                },
+                {
+                  "value": "right-3",
+                  "name": "右侧相机3"
+                },
+                {
+                  "value": "head",
+                  "name": "头部相机"
+                },
+                {
+                  "value": "front",
+                  "name": "前向相机"
+                },
+                {
+                  "value": "back",
+                  "name": "后向相机"
+                }
+              ]
+            }
+          },
+          {
+            "id": "harness",
+            "name": "线束类型",
+            "required": true,
+            "data_type": {
+              "type": "string",
+              "max_length": 128
+            }
+          },
+          {
+            "id": "upload_url",
+            "name": "上传地址",
+            "required": true,
+            "data_type": {
+              "type": "string",
+              "max_length": 2048
+            }
+          }
+        ]
+      },
+      "output": {
+        "type": "object",
+        "fields": []
+      }
+    },
+    {
+      "id": "log.collect",
+      "name": "日志采集",
+      "description": "对应老本体 log/collect：受理即回，机器人上传后上报 log.collect.result",
+      "input": {
+        "type": "object",
+        "fields": [
+          {
+            "id": "collection_id",
+            "name": "采集ID",
+            "required": true,
+            "data_type": {
+              "type": "string",
+              "max_length": 64
+            }
+          },
+          {
+            "id": "file_name",
+            "name": "文件名",
+            "required": true,
+            "data_type": {
+              "type": "string",
+              "max_length": 256
+            }
+          },
+          {
+            "id": "upload_url",
+            "name": "上传地址",
+            "required": true,
+            "data_type": {
+              "type": "string",
+              "max_length": 2048
+            }
+          },
+          {
+            "id": "content_type",
+            "name": "上传内容类型",
+            "required": true,
+            "data_type": {
+              "type": "string",
+              "max_length": 128
+            }
+          },
+          {
+            "id": "expires_at",
+            "name": "上传地址过期时间",
+            "required": true,
+            "data_type": {
+              "type": "long",
+              "min": 0,
+              "unit": "ms"
+            }
+          }
+        ]
+      },
+      "output": {
+        "type": "object",
+        "fields": []
+      }
+    },
+    {
+      "id": "config.get",
+      "name": "读取本体配置",
+      "description": "对应老本体 config/get",
+      "input": {
+        "type": "object",
+        "fields": []
+      },
+      "output": {
+        "type": "object",
+        "fields": [
+          {
+            "id": "modules",
+            "name": "配置模块",
+            "required": true,
+            "data_type": {
+              "type": "array",
+              "min_length": 0,
+              "max_length": 64,
+              "element_type": {
+                "type": "object",
+                "fields": [
+                  {
+                    "id": "name",
+                    "name": "模块名",
+                    "required": true,
+                    "data_type": {
+                      "type": "string",
+                      "max_length": 64
+                    }
+                  },
+                  {
+                    "id": "config_json",
+                    "name": "模块配置(JSON)",
+                    "required": true,
+                    "data_type": {
+                      "type": "text"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "config.set",
+      "name": "修改本体配置",
+      "description": "对应老本体 config/edit",
+      "input": {
+        "type": "object",
+        "fields": [
+          {
+            "id": "modules",
+            "name": "配置模块",
+            "required": true,
+            "data_type": {
+              "type": "array",
+              "min_length": 1,
+              "max_length": 64,
+              "element_type": {
+                "type": "object",
+                "fields": [
+                  {
+                    "id": "name",
+                    "name": "模块名",
+                    "required": true,
+                    "data_type": {
+                      "type": "string",
+                      "max_length": 64
+                    }
+                  },
+                  {
+                    "id": "config_json",
+                    "name": "模块配置(JSON)",
+                    "required": true,
+                    "data_type": {
+                      "type": "text"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "output": {
+        "type": "object",
+        "fields": []
+      }
+    },
+    {
+      "id": "mode.set",
+      "name": "设置本体模式",
+      "description": "对应老本体 mode/set",
+      "input": {
+        "type": "object",
+        "fields": [
+          {
+            "id": "mode",
+            "name": "模式",
+            "required": true,
+            "data_type": {
+              "type": "enum",
+              "enum_values": [
+                {
+                  "value": "MANUAL",
+                  "name": "手动"
+                },
+                {
+                  "value": "AUTO",
+                  "name": "自动"
+                },
+                {
+                  "value": "TEACH",
+                  "name": "示教"
+                }
+              ]
+            }
+          },
+          {
+            "id": "part",
+            "name": "部位位掩码",
+            "required": true,
+            "data_type": {
+              "type": "int",
+              "min": 0,
+              "max": 31
+            }
+          }
+        ]
+      },
+      "output": {
+        "type": "object",
+        "fields": []
+      }
+    },
+    {
+      "id": "pose.query",
+      "name": "查询关节与位姿",
+      "description": "对应老本体 pose/query，单位弧度",
+      "input": {
+        "type": "object",
+        "fields": [
+          {
+            "id": "part",
+            "name": "部位",
+            "required": false,
+            "data_type": {
+              "type": "int",
+              "min": 0
+            }
+          }
+        ]
+      },
+      "output": {
+        "type": "object",
+        "fields": [
+          {
+            "id": "agv_vector",
+            "name": "底盘位姿[x,y,yaw]",
+            "required": false,
+            "data_type": {
+              "type": "array",
+              "min_length": 3,
+              "max_length": 3,
+              "element_type": {
+                "type": "double"
+              }
+            }
+          },
+          {
+            "id": "head_vector",
+            "name": "头部关节",
+            "required": false,
+            "data_type": {
+              "type": "array",
+              "min_length": 0,
+              "max_length": 16,
+              "element_type": {
+                "type": "double"
+              }
+            }
+          },
+          {
+            "id": "leftarm_vector",
+            "name": "左臂末端位姿",
+            "required": false,
+            "data_type": {
+              "type": "array",
+              "min_length": 0,
+              "max_length": 16,
+              "element_type": {
+                "type": "double"
+              }
+            }
+          },
+          {
+            "id": "rightarm_vector",
+            "name": "右臂末端位姿",
+            "required": false,
+            "data_type": {
+              "type": "array",
+              "min_length": 0,
+              "max_length": 16,
+              "element_type": {
+                "type": "double"
+              }
+            }
+          },
+          {
+            "id": "waist_joints",
+            "name": "腰部关节",
+            "required": false,
+            "data_type": {
+              "type": "array",
+              "min_length": 0,
+              "max_length": 16,
+              "element_type": {
+                "type": "double"
+              }
+            }
+          },
+          {
+            "id": "left_joints",
+            "name": "左臂关节",
+            "required": false,
+            "data_type": {
+              "type": "array",
+              "min_length": 0,
+              "max_length": 16,
+              "element_type": {
+                "type": "double"
+              }
+            }
+          },
+          {
+            "id": "right_joints",
+            "name": "右臂关节",
+            "required": false,
+            "data_type": {
+              "type": "array",
+              "min_length": 0,
+              "max_length": 16,
+              "element_type": {
+                "type": "double"
+              }
+            }
+          }
+        ]
+      }
+    }
+
+  ]
+}

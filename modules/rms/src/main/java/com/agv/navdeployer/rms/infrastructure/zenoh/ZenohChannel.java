@@ -7,6 +7,7 @@ import io.zenoh.Zenoh;
 import io.zenoh.bytes.ZBytes;
 import io.zenoh.keyexpr.KeyExpr;
 import io.zenoh.pubsub.Publisher;
+import io.zenoh.pubsub.Subscriber;
 import io.zenoh.query.CallbackQueryable;
 import io.zenoh.query.GetOptions;
 import io.zenoh.query.Query;
@@ -38,6 +39,7 @@ public final class ZenohChannel implements AutoCloseable {
 
     private final String configJson5;
     private final List<AutoCloseable> resources = new ArrayList<>();
+    private final Map<String, Publisher> publishers = new ConcurrentHashMap<>();
     private Session session;
     private volatile boolean open;
 
@@ -99,6 +101,7 @@ public final class ZenohChannel implements AutoCloseable {
             }
         }
         resources.clear();
+        publishers.clear();
         Session current = session;
         session = null;
         if (current != null) {
@@ -125,6 +128,30 @@ public final class ZenohChannel implements AutoCloseable {
             throw e;
         }
 
+    }
+
+    public void publish(String key, String payload) throws Exception {
+        requireOpen();
+        Publisher publisher = publishers.get(key);
+        if (publisher == null) {
+            synchronized (this) {
+                publisher = publishers.get(key);
+                if (publisher == null) {
+                    publisher = declarePublisher(key);
+                    publishers.put(key, publisher);
+                }
+            }
+        }
+        publisher.put(payload);
+    }
+
+    public synchronized void subscribe(String key, Consumer<Sample> handler) throws Exception {
+        requireOpen();
+        KeyExpr expr = KeyExpr.autocanonize(key);
+        resources.add(expr);
+        Subscriber subscriber = session.declareSubscriber(expr, handler::accept);
+        resources.add(subscriber);
+        log.debug("declared rms subscriber key={}", key);
     }
 
     public void putOnce(String key, String payload) throws Exception {

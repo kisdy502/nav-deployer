@@ -31,6 +31,9 @@ import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+
+import java.util.List;
 
 @Configuration
 @EnableConfigurationProperties(RmsProperties.class)
@@ -158,6 +161,10 @@ public class RmsConfig {
                 log.info("rms integration disabled, zenoh session stays idle");
                 return;
             }
+            if (props.isThingModelProtocol()) {
+                log.info("rms protocol=thing-model, legacy zenoh session stays idle");
+                return;
+            }
             RmsProperties.Robot robot = props.getRobot();
             if (robot.isRobotSnConfigured()) {
                 log.info("rms robot identity: robot_sn={} (from rms.robot.robot_sn / RMS_ROBOT_SN)",
@@ -191,6 +198,137 @@ public class RmsConfig {
                 log.error("rms task history reconciliation failed (startup continues): {}",
                         exception.toString());
             }
+        };
+    }
+
+    @Bean
+    @ConditionalOnProperty(prefix = "rms", name = "protocol", havingValue = "thing-model")
+    public com.agv.navdeployer.rms.infrastructure.protocol.thingmodel.ThingModelEnvelopeCodec thingModelEnvelopeCodec(
+            ObjectMapper mapper) {
+        return new com.agv.navdeployer.rms.infrastructure.protocol.thingmodel.ThingModelEnvelopeCodec(mapper);
+    }
+
+    @Bean
+    @ConditionalOnProperty(prefix = "rms", name = "protocol", havingValue = "thing-model")
+    public com.agv.navdeployer.rms.infrastructure.protocol.thingmodel.ThingModelReplyAwaiter thingModelReplyAwaiter() {
+        return new com.agv.navdeployer.rms.infrastructure.protocol.thingmodel.ThingModelReplyAwaiter();
+    }
+
+    @Bean
+    @ConditionalOnProperty(prefix = "rms", name = "protocol", havingValue = "thing-model")
+    public com.agv.navdeployer.rms.infrastructure.protocol.thingmodel.ThingModelClock thingModelClock() {
+        return new com.agv.navdeployer.rms.infrastructure.protocol.thingmodel.ThingModelClock();
+    }
+
+    @Bean
+    @ConditionalOnProperty(prefix = "rms", name = "protocol", havingValue = "thing-model")
+    public com.agv.navdeployer.rms.infrastructure.protocol.thingmodel.ThingModelRobotModel thingModelRobotModel(
+            RmsProperties props, ObjectMapper mapper) {
+        com.agv.navdeployer.rms.infrastructure.protocol.thingmodel.ThingModelRobotModel model =
+                com.agv.navdeployer.rms.infrastructure.protocol.thingmodel.ThingModelRobotModel.load(
+                        new org.springframework.core.io.support.PathMatchingResourcePatternResolver(),
+                        props.getThingModel().getModelLocation(), mapper);
+        log.info("thing model loaded: model_version={} properties={} events={} actions={}",
+                model.modelVersion(),
+                model.model().getProperties() == null ? 0 : model.model().getProperties().size(),
+                model.model().getEvents() == null ? 0 : model.model().getEvents().size(),
+                model.model().getActions() == null ? 0 : model.model().getActions().size());
+        return model;
+    }
+
+    @Bean
+    @ConditionalOnProperty(prefix = "rms", name = "protocol", havingValue = "thing-model")
+    public com.agv.navdeployer.rms.infrastructure.gateway.ThingModelReportGateway thingModelReportGateway(
+            com.agv.navdeployer.rms.infrastructure.protocol.thingmodel.ThingModelEnvelopeCodec codec,
+            com.agv.navdeployer.rms.infrastructure.protocol.thingmodel.ThingModelReplyAwaiter awaiter,
+            com.agv.navdeployer.rms.infrastructure.protocol.thingmodel.ThingModelRobotModel model,
+            RmsProperties props,
+            com.agv.navdeployer.rms.infrastructure.protocol.thingmodel.ThingModelClock clock) {
+        return new com.agv.navdeployer.rms.infrastructure.gateway.ThingModelReportGateway(codec, awaiter, model, props, clock);
+    }
+
+    @Bean(destroyMethod = "shutdown")
+    @ConditionalOnProperty(prefix = "rms", name = "protocol", havingValue = "thing-model")
+    public com.agv.navdeployer.rms.infrastructure.session.ThingModelEventPublisher thingModelEventPublisher(
+            com.agv.navdeployer.rms.infrastructure.gateway.ThingModelReportGateway reportGateway,
+            RmsProperties props) {
+        return new com.agv.navdeployer.rms.infrastructure.session.ThingModelEventPublisher(reportGateway, props);
+    }
+
+    @Bean
+    @ConditionalOnProperty(prefix = "rms", name = "protocol", havingValue = "thing-model")
+    public com.agv.navdeployer.rms.infrastructure.gateway.ThingModelMapActions thingModelMapActions(RmsMapService mapService) {
+        return new com.agv.navdeployer.rms.infrastructure.gateway.ThingModelMapActions(mapService);
+    }
+
+    @Bean
+    @ConditionalOnProperty(prefix = "rms", name = "protocol", havingValue = "thing-model")
+    public com.agv.navdeployer.rms.infrastructure.gateway.ThingModelTemplateActions thingModelTemplateActions(
+            RmsTaskService taskService) {
+        return new com.agv.navdeployer.rms.infrastructure.gateway.ThingModelTemplateActions(taskService);
+    }
+
+    @Bean
+    @ConditionalOnProperty(prefix = "rms", name = "protocol", havingValue = "thing-model")
+    public com.agv.navdeployer.rms.infrastructure.gateway.ThingModelOpsActions thingModelOpsActions(
+            RmsInspectionUploader inspectionUploader,
+            com.agv.navdeployer.rms.infrastructure.log.RmsLogCollector logCollector,
+            com.agv.navdeployer.rms.infrastructure.teach.RmsTeachCollector teachCollector,
+            RmsTelemetryService telemetryService,
+            com.agv.navdeployer.rms.application.RmsBodyOpsService bodyOps,
+            com.agv.navdeployer.rms.domain.RmsTaskRegistry taskRegistry,
+            com.agv.navdeployer.rms.infrastructure.session.ThingModelEventPublisher eventPublisher,
+            ObjectMapper mapper) {
+        return new com.agv.navdeployer.rms.infrastructure.gateway.ThingModelOpsActions(
+                inspectionUploader, logCollector, teachCollector, telemetryService, bodyOps,
+                taskRegistry, eventPublisher, mapper);
+    }
+
+    @Bean(destroyMethod = "shutdown")
+    @ConditionalOnProperty(prefix = "rms", name = "protocol", havingValue = "thing-model")
+    public com.agv.navdeployer.rms.infrastructure.gateway.ThingModelCommandGateway thingModelCommandGateway(
+            RmsTaskService taskService,
+            com.agv.navdeployer.rms.application.RmsBodyOpsService bodyOps,
+            com.agv.navdeployer.rms.infrastructure.gateway.ThingModelMapActions mapActions,
+            com.agv.navdeployer.rms.infrastructure.gateway.ThingModelTemplateActions templateActions,
+            com.agv.navdeployer.rms.infrastructure.gateway.ThingModelOpsActions opsActions,
+            com.agv.navdeployer.rms.application.ThingModelRobotState robotState,
+            com.agv.navdeployer.rms.infrastructure.protocol.thingmodel.ThingModelRobotModel model,
+            com.agv.navdeployer.rms.infrastructure.protocol.thingmodel.ThingModelEnvelopeCodec codec,
+            com.agv.navdeployer.rms.infrastructure.protocol.thingmodel.ThingModelClock clock,
+            RmsProperties props) {
+        return new com.agv.navdeployer.rms.infrastructure.gateway.ThingModelCommandGateway(
+                taskService, bodyOps, List.of(mapActions, templateActions, opsActions),
+                robotState, model, codec, clock, props, props.getReport().getPeriodicLogIntervalMs());
+    }
+
+    @Bean(destroyMethod = "shutdown")
+    @ConditionalOnProperty(prefix = "rms", name = "protocol", havingValue = "thing-model")
+    public com.agv.navdeployer.rms.infrastructure.session.ThingModelRobotSession thingModelRobotSession(
+            RmsProperties props,
+            com.agv.navdeployer.rms.infrastructure.gateway.ThingModelReportGateway reportGateway,
+            com.agv.navdeployer.rms.infrastructure.gateway.ThingModelCommandGateway commandGateway,
+            com.agv.navdeployer.rms.application.ThingModelRobotState robotState,
+            RmsResultReporter resultReporter,
+            com.agv.navdeployer.rms.infrastructure.protocol.thingmodel.ThingModelEnvelopeCodec codec,
+            com.agv.navdeployer.rms.infrastructure.session.ThingModelEventPublisher eventPublisher) {
+        return new com.agv.navdeployer.rms.infrastructure.session.ThingModelRobotSession(
+                props, reportGateway, commandGateway, robotState, resultReporter, codec, eventPublisher);
+    }
+
+    @Bean
+    @ConditionalOnProperty(prefix = "rms", name = "protocol", havingValue = "thing-model")
+    public ApplicationRunner thingModelSessionBootstrap(RmsProperties props,
+                                                       com.agv.navdeployer.rms.infrastructure.session.ThingModelRobotSession session) {
+        return args -> {
+            if (!props.isEnabled()) {
+                log.info("rms integration disabled, thing model session stays idle");
+                return;
+            }
+            log.info("rms thing model identity: robot_type={} robot_sn={} model_version={}",
+                    props.getRobot().getRobotType(), props.getRobot().getRobotSn(),
+                    props.getThingModel().getModelVersion());
+            session.start();
         };
     }
 }

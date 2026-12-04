@@ -14,6 +14,31 @@ public class RmsProperties {
     private Robot robot = new Robot();
     private Report report = new Report();
     private Behavior behavior = new Behavior();
+    private String protocol = PROTOCOL_LEGACY;
+    private ThingModel thingModel = new ThingModel();
+
+    public static final String PROTOCOL_LEGACY = "legacy";
+    public static final String PROTOCOL_THING_MODEL = "thing-model";
+
+    public boolean isThingModelProtocol() {
+        return PROTOCOL_THING_MODEL.equalsIgnoreCase(protocol == null ? "" : protocol.trim());
+    }
+
+    public String getProtocol() {
+        return protocol;
+    }
+
+    public void setProtocol(String protocol) {
+        this.protocol = protocol;
+    }
+
+    public ThingModel getThingModel() {
+        return thingModel;
+    }
+
+    public void setThingModel(ThingModel thingModel) {
+        this.thingModel = thingModel;
+    }
 
     public boolean isEnabled() {
         return enabled;
@@ -482,6 +507,81 @@ public class RmsProperties {
 
         public void setYaw(double yaw) {
             this.yaw = yaw;
+        }
+    }
+    public static class ThingModel {
+
+        private String modelVersion = "1.0.0";
+        private String modelLocation = "classpath:thing-model/qc-robot-1.0.0.model.json";
+        private String initRoute = "init";
+        private long propertyIntervalMs = 1000;
+        private long ackTimeoutMs = 5000;
+        private int ackRetries = 3;
+        private String capabilityRevision = "nav-deployer-sim-1";
+        private long reinitIntervalMs = 43200000L;
+
+        public long getReinitIntervalMs() {
+            return reinitIntervalMs;
+        }
+
+        public void setReinitIntervalMs(long reinitIntervalMs) {
+            this.reinitIntervalMs = reinitIntervalMs;
+        }
+
+        public String getModelVersion() {
+            return modelVersion;
+        }
+
+        public void setModelVersion(String modelVersion) {
+            this.modelVersion = modelVersion;
+        }
+
+        public String getModelLocation() {
+            return modelLocation;
+        }
+
+        public void setModelLocation(String modelLocation) {
+            this.modelLocation = modelLocation;
+        }
+
+        public String getInitRoute() {
+            return initRoute;
+        }
+
+        public void setInitRoute(String initRoute) {
+            this.initRoute = initRoute;
+        }
+
+        public long getPropertyIntervalMs() {
+            return propertyIntervalMs;
+        }
+
+        public void setPropertyIntervalMs(long propertyIntervalMs) {
+            this.propertyIntervalMs = propertyIntervalMs;
+        }
+
+        public long getAckTimeoutMs() {
+            return ackTimeoutMs;
+        }
+
+        public void setAckTimeoutMs(long ackTimeoutMs) {
+            this.ackTimeoutMs = ackTimeoutMs;
+        }
+
+        public int getAckRetries() {
+            return ackRetries;
+        }
+
+        public void setAckRetries(int ackRetries) {
+            this.ackRetries = ackRetries;
+        }
+
+        public String getCapabilityRevision() {
+            return capabilityRevision;
+        }
+
+        public void setCapabilityRevision(String capabilityRevision) {
+            this.capabilityRevision = capabilityRevision;
         }
     }
 }

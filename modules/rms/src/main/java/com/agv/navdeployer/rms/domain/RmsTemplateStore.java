@@ -12,6 +12,7 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
@@ -22,7 +23,8 @@ public final class RmsTemplateStore {
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     public record Template(String code, String templateId, String type,
-                           String description, String content, String addedAt) {
+                           String description, String content, String addedAt,
+                           List<String> captureFilesUrl) {
     }
 
     private final Path baseDir;
@@ -32,7 +34,7 @@ public final class RmsTemplateStore {
         this.baseDir = baseDir;
         loadAll();
         templates.computeIfAbsent("charge", code -> new Template(code, code, "charge",
-                "builtin charge template (content unused)", "", OffsetDateTime.now().toString()));
+                "builtin charge template (content unused)", "", OffsetDateTime.now().toString(), List.of()));
     }
 
     public static RmsTemplateStore inMemory() {
@@ -65,7 +67,8 @@ public final class RmsTemplateStore {
                 if (code != null) {
                     templates.put(code, new Template(code, text(parsed, "template_id"),
                             text(parsed, "template_type"), text(parsed, "template_description"),
-                            text(parsed, "template_content"), text(parsed, "template_add_time")));
+                            text(parsed, "template_content"), text(parsed, "template_add_time"),
+                            captureFilesUrl(parsed)));
                     return;
                 }
             }
@@ -73,6 +76,13 @@ public final class RmsTemplateStore {
         } catch (Exception exception) {
             log.warn("rms template file load failed: {} msg={}", file, exception.getMessage());
         }
+    }
+
+    private static List<String> captureFilesUrl(Map<?, ?> parsed) {
+        if (!(parsed.get("capture_files_url") instanceof List<?> urls)) {
+            return List.of();
+        }
+        return urls.stream().filter(Objects::nonNull).map(String::valueOf).toList();
     }
 
     private void registerByFileName(Path file, String raw) {
@@ -83,19 +93,26 @@ public final class RmsTemplateStore {
             return;
         }
         templates.put(code, new Template(code, code, "", "file: " + name, raw,
-                OffsetDateTime.now().toString()));
+                OffsetDateTime.now().toString(), List.of()));
         log.info("rms template registered by file name: {} -> {}", name, code);
     }
 
     public Template save(String code, String templateId, String type,
                          String description, String content) {
+        return save(code, templateId, type, description, content, List.of());
+    }
+
+    public Template save(String code, String templateId, String type,
+                         String description, String content, List<String> captureFilesUrl) {
         code = normalize(code);
+        List<String> urls = captureFilesUrl == null ? List.of() : List.copyOf(captureFilesUrl);
         Template template = new Template(code,
                 templateId == null || templateId.isBlank() ? code : templateId,
                 type == null ? "" : type,
                 description == null ? "" : description,
                 content,
-                OffsetDateTime.now().toString());
+                OffsetDateTime.now().toString(),
+                urls);
         templates.put(code, template);
         if (baseDir != null) {
             try {
@@ -107,35 +124,65 @@ public final class RmsTemplateStore {
                         "template_type", template.type(),
                         "template_description", template.description(),
                         "template_content", template.content() == null ? "" : template.content(),
-                        "template_add_time", template.addedAt()));
+                        "template_add_time", template.addedAt(),
+                        "capture_files_url", urls));
             } catch (Exception exception) {
                 log.warn("rms template {} persist failed: {}", code, exception.getMessage());
             }
         }
-        log.info("rms template saved: code={} type={} contentLen={}",
-                code, template.type(), content == null ? 0 : content.length());
+        log.info("rms template saved: code={} type={} contentLen={} captureFiles={}",
+                code, template.type(), content == null ? 0 : content.length(), urls.size());
         return template;
-    }
-
-    public boolean delete(String code) {
-        Template removed = templates.remove(normalize(code));
-        if (removed == null) {
-            return false;
-        }
-        if (baseDir != null) {
-            try {
-                Files.deleteIfExists(baseDir.resolve(fileNameOf(code)));
-            } catch (IOException exception) {
-                log.warn("rms template {} delete file failed: {}", code, exception.getMessage());
-            }
-        }
-        return true;
     }
 
     public Optional<Template> find(String code) {
         code = normalize(code);
         return code == null
                 ? Optional.empty() : Optional.ofNullable(templates.get(code));
+    }
+
+    public Optional<Template> findByTemplateId(String templateId) {
+        if (templateId == null || templateId.isBlank()) {
+            return Optional.empty();
+        }
+        String wanted = templateId.trim();
+        return templates.values().stream()
+                .filter(template -> wanted.equals(template.templateId()))
+                .findFirst();
+    }
+
+    public void removeByTemplateId(String templateId) {
+        if (templateId == null || templateId.isBlank()) {
+            return;
+        }
+        String wanted = templateId.trim();
+        templates.values().stream()
+                .filter(template -> wanted.equals(template.templateId()))
+                .map(Template::code)
+                .toList()
+                .forEach(this::delete);
+    }
+
+    public Optional<Template> deleteByTemplateId(String templateId) {
+        Optional<Template> found = findByTemplateId(templateId);
+        found.ifPresent(template -> delete(template.code()));
+        return found;
+    }
+
+    public boolean delete(String code) {
+        String normalized = normalize(code);
+        Template removed = normalized == null ? null : templates.remove(normalized);
+        if (removed == null) {
+            return false;
+        }
+        if (baseDir != null) {
+            try {
+                Files.deleteIfExists(baseDir.resolve(fileNameOf(normalized)));
+            } catch (IOException exception) {
+                log.warn("rms template {} delete file failed: {}", normalized, exception.getMessage());
+            }
+        }
+        return true;
     }
 
     public List<Template> list() {

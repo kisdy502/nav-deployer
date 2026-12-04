@@ -41,6 +41,7 @@ public class SystemConfigController {
     private final SimAgvProperties simProps;
     private final ChargeProperties chargeProps;
     private final RmsRobotSession rmsSession;
+    private final org.springframework.beans.factory.ObjectProvider<com.agv.navdeployer.rms.infrastructure.session.ThingModelRobotSession> thingModelSessionProvider;
     private final SimAgvTelemetry telemetry;
     private final Environment environment;
 
@@ -48,12 +49,14 @@ public class SystemConfigController {
                                   SimAgvProperties simProps,
                                   ChargeProperties chargeProps,
                                   RmsRobotSession rmsSession,
+                                  org.springframework.beans.factory.ObjectProvider<com.agv.navdeployer.rms.infrastructure.session.ThingModelRobotSession> thingModelSessionProvider,
                                   SimAgvTelemetry telemetry,
                                   Environment environment) {
         this.rmsProps = rmsProps;
         this.simProps = simProps;
         this.chargeProps = chargeProps;
         this.rmsSession = rmsSession;
+        this.thingModelSessionProvider = thingModelSessionProvider;
         this.telemetry = telemetry;
         this.environment = environment;
     }
@@ -80,8 +83,10 @@ public class SystemConfigController {
     private Map<String, Object> rmsSection() {
         Map<String, Object> rms = new LinkedHashMap<>();
         rms.put("enabled", rmsProps.isEnabled());
-        rms.put("session_open", rmsSession.isSessionOpen());
-        rms.put("registered", rmsSession.isRegistered());
+        com.agv.navdeployer.rms.infrastructure.session.ThingModelRobotSession thingModelSession = thingModelSessionProvider.getIfAvailable();
+        rms.put("protocol", rmsProps.getProtocol());
+        rms.put("session_open", rmsSession.isSessionOpen() || (thingModelSession != null && thingModelSession.isReady()));
+        rms.put("registered", rmsSession.isRegistered() || (thingModelSession != null && thingModelSession.isReady()));
         rms.put("robot", Map.of(
                 "robot_code", nullSafe(rmsProps.getRobot().getRobotCode()),
                 "robot_sn", nullSafe(rmsProps.getRobot().getRobotSn()),

@@ -52,6 +52,7 @@ nav-deployer：仿真机器人上位机（AGV 调度部署系统）。功能：�
 | 建图任务 map_mode_task | 建图/切图/保存闭环 |
 | 充电任务 charge | V2 充电点位导航 + 智能路径规划（smart navigation） |
 | RMS | 云端机器人管理服务（zenoh 双向通道） |
+| 物模型协议 | `rms.protocol=thing-model` 时的 RMS 接入方式（`qc-robot/{robot_sn}/...` + Envelope，路由第一段取 `rms.robot.robot_type`，机器人不配置型号）。契约唯一权威是 `docs/物模型质检机器人接口文档.md`（受理即回清单、状态码、事件 ACK 名单以其为准），分层落地见 `docs/rms-thing-model-integration.md`；代码：协议层 `rms.infrastructure.protocol.thingmodel`、会话 `ThingModelRobotSession` + `ThingModelEventPublisher`、下行 `ThingModelCommandGateway` 按领域分发到 `ThingModelMapActions` / `ThingModelTemplateActions` / `ThingModelOpsActions`；老协议与物模型共用 `application/Rms*Service`，同一时刻只启用一种；机器人回包错误码分"文档指定"和"本机业务码"两类，清单见 `docs/物模型协议-机器人错误码约定.md`（码集中定义在 `ThingModelErrorCodes`） |
 | rosbridge | 机器人侧 WebSocket JSON 协议（agv_bridge_v2） |
 | .lxmap | 旧调度器兼容拓扑文件（从 V2 数据投影生成） |
 

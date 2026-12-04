@@ -116,13 +116,17 @@ public class RmsRobotSession {
     }
 
     public void start() {
-        resultReporter.attach(reportGateway);
+        // 物模型模式下 result_report 走 ThingModelRobotSession，不能再挂老协议 sink，否则云端会按老协议重复处理任务结果
+        if (props.isThingModelProtocol()) {
+            return;
+        }
+        
         ensureSession();
     }
 
     @Scheduled(fixedDelay = 5000)
     public void ensureSession() {
-        if (!props.isEnabled()) {
+        if (!props.isEnabled() || props.isThingModelProtocol()) {
             return;
         }
         ZenohChannel current = channel;
