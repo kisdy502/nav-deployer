@@ -1,6 +1,8 @@
 package com.agv.navdeployer.rms.application;
 
 import com.agv.navdeployer.rms.domain.RmsTaskRegistry;
+import com.agv.navdeployer.rms.domain.port.RollCallNotifier;
+import com.agv.navdeployer.rms.infrastructure.protocol.dto.command.BodyReply;
 import org.springframework.stereotype.Component;
 
 import java.util.Map;
@@ -11,13 +13,21 @@ public class RmsBodyOpsService {
 
     private final RmsTaskRegistry taskRegistry;
     private final RmsMapService mapService;
+    private final RollCallNotifier rollCallNotifier;
     // 仿真相机的推流状态：camera → 推流地址，不产生真实视频流
     private final Map<String, String> cameraStreams = new ConcurrentHashMap<>();
     private volatile String mode = "AUTO";
 
-    public RmsBodyOpsService(RmsTaskRegistry taskRegistry, RmsMapService mapService) {
+    public RmsBodyOpsService(RmsTaskRegistry taskRegistry, RmsMapService mapService,
+                             RollCallNotifier rollCallNotifier) {
         this.taskRegistry = taskRegistry;
         this.mapService = mapService;
+        this.rollCallNotifier = rollCallNotifier;
+    }
+
+    public BodyReply rollCall() {
+        rollCallNotifier.wink(System.currentTimeMillis());
+        return BodyReply.success("ok", Map.of());
     }
 
     public String currentMode() {

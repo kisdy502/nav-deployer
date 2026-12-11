@@ -87,13 +87,14 @@ public class RmsConfig {
     @Bean
     public RmsCommandGateway rmsCommandGateway(RmsMapService mapService,
                                                RmsTelemetryService telemetryService,
+                                               com.agv.navdeployer.rms.application.RmsBodyOpsService bodyOps,
                                                RmsInspectionUploader inspectionUploader,
                                                com.agv.navdeployer.rms.infrastructure.log.RmsLogCollector logCollector,
                                                com.agv.navdeployer.rms.infrastructure.teach.RmsTeachCollector teachCollector,
                                                RmsTaskService taskService,
                                                ObjectMapper mapper, RmsCommandKeys keys,
                                                RmsProperties rmsProperties) {
-        return new RmsCommandGateway(taskService, mapService, telemetryService,
+        return new RmsCommandGateway(taskService, mapService, telemetryService, bodyOps,
                 inspectionUploader, logCollector, teachCollector,
                 mapper, keys, rmsProperties.getReport().getPeriodicLogIntervalMs());
     }
@@ -328,6 +329,26 @@ public class RmsConfig {
             log.info("rms thing model identity: robot_type={} robot_sn={} model_version={}",
                     props.getRobot().getRobotType(), props.getRobot().getRobotSn(),
                     props.getThingModel().getModelVersion());
+            session.start();
+        };
+    }
+
+    @Bean(destroyMethod = "shutdown")
+    public com.agv.navdeployer.rms.infrastructure.ota.OtaSimulatorSession otaSimulatorSession(
+            RmsProperties props, ObjectMapper mapper) {
+        return new com.agv.navdeployer.rms.infrastructure.ota.OtaSimulatorSession(props, mapper);
+    }
+
+    @Bean
+    public ApplicationRunner otaSimulatorBootstrap(
+            RmsProperties props,
+            com.agv.navdeployer.rms.infrastructure.ota.OtaSimulatorSession session) {
+        return args -> {
+            if (!props.isEnabled() || !props.getOta().isEnabled()) {
+                log.info("ota simulator disabled (rms.enabled={} rms.ota.enabled={})",
+                        props.isEnabled(), props.getOta().isEnabled());
+                return;
+            }
             session.start();
         };
     }

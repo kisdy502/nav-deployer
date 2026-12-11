@@ -49,6 +49,9 @@ public class ThingModelTemplateActions implements ThingModelActionHandler {
     private Map<String, Object> add(Map<String, Object> input) {
         String templateId = ThingModelActionSupport.text(input, "template_id");
         String templateCode = ThingModelActionSupport.text(input, "template_code");
+        if (taskService.findTemplate(templateId, templateCode).isPresent()) {
+            throw ThingModelProtocolException.rejected(ThingModelErrorCodes.TEMPLATE_ALREADY_EXISTS, "模板已存在: " + templateCode);
+        }
         List<String> captureFilesUrl = input.get("capture_files_url") instanceof List<?> urls
                 ? urls.stream().filter(Objects::nonNull).map(String::valueOf).toList() : List.of();
         try {

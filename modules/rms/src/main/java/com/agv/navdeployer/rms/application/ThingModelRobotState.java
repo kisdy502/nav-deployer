@@ -47,16 +47,8 @@ public class ThingModelRobotState {
             values.put("is_charging", status.battery().isCharging());
         }
         values.put("battery_detail", batteryDetail(full));
-        if (status.position() != null) {
-            Map<String, Object> position = new LinkedHashMap<>();
-            position.put("x", status.position().x());
-            position.put("y", status.position().y());
-            position.put("yaw", status.position().yaw());
-            String mapName = mapService.effectiveCurrentMapName();
-            if (mapName != null && !mapName.isBlank()) {
-                position.put("map_name", truncate(mapName, 128));
-            }
-            putPositionFrame(position, full);
+        Map<String, Object> position = positionProperty(status);
+        if (position != null) {
             values.put("position", position);
         }
         values.put("operating_mode", bodyOps.currentMode());
@@ -73,6 +65,10 @@ public class ThingModelRobotState {
         values.put("ip_address", truncate(blankToEmpty(props.getRobot().getIp()), 64));
         values.put("firmware_version", truncate(blankToEmpty(props.getRobot().getFirmwareVersion()), 64));
         return values;
+    }
+
+    public Map<String, Object> currentPosition() {
+        return positionProperty(stateView.bodyStatusData());
     }
 
     public void recordFault(String code, String message) {
@@ -206,15 +202,28 @@ public class ThingModelRobotState {
         return readings;
     }
 
-    private static void putPositionFrame(Map<String, Object> position, BodyFullStatusData full) {
-        position.put("z", 0.0);
-        if (full != null && full.position() != null) {
-            position.put("qw", full.position().qw());
-            position.put("qx", full.position().qx());
-            position.put("qy", full.position().qy());
-            position.put("qz", full.position().qz());
+    // 四元数与老协议 status/report、position/report 用同一公式由 yaw 推出，两条协议、全量与位置两路上报的取值保持一致
+    private Map<String, Object> positionProperty(BodyStatusData status) {
+        if (status == null || status.position() == null) {
+            return null;
         }
+        BodyStatusData.PositionReport pose = status.position();
+        Map<String, Object> position = new LinkedHashMap<>();
+        position.put("x", pose.x());
+        position.put("y", pose.y());
+        position.put("yaw", pose.yaw());
+        String mapName = mapService.effectiveCurrentMapName();
+        if (mapName != null && !mapName.isBlank()) {
+            position.put("map_name", truncate(mapName, 128));
+        }
+        position.put("z", 0.0);
+        double halfYaw = pose.yaw() / 2.0;
+        position.put("qw", Math.round(Math.cos(halfYaw) * 1000.0) / 1000.0);
+        position.put("qx", 0.0);
+        position.put("qy", 0.0);
+        position.put("qz", Math.round(Math.sin(halfYaw) * 1000.0) / 1000.0);
         position.put("timestamp", System.currentTimeMillis());
+        return position;
     }
 
     private static Double parsePercent(String text) {

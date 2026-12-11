@@ -16,6 +16,7 @@ public class RmsProperties {
     private Behavior behavior = new Behavior();
     private String protocol = PROTOCOL_LEGACY;
     private ThingModel thingModel = new ThingModel();
+    private Ota ota = new Ota();
 
     public static final String PROTOCOL_LEGACY = "legacy";
     public static final String PROTOCOL_THING_MODEL = "thing-model";
@@ -38,6 +39,14 @@ public class RmsProperties {
 
     public void setThingModel(ThingModel thingModel) {
         this.thingModel = thingModel;
+    }
+
+    public Ota getOta() {
+        return ota;
+    }
+
+    public void setOta(Ota ota) {
+        this.ota = ota;
     }
 
     public boolean isEnabled() {
@@ -78,6 +87,46 @@ public class RmsProperties {
 
     public void setBehavior(Behavior behavior) {
         this.behavior = behavior;
+    }
+
+    public static class Ota {
+
+        private boolean enabled = true;
+        private String initialVersion = "1.0.0";
+        private String initialManifestKey = "mecha-workbase";
+        private long pullIntervalMs = 15000L;
+
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
+        }
+
+        public String getInitialVersion() {
+            return initialVersion;
+        }
+
+        public void setInitialVersion(String initialVersion) {
+            this.initialVersion = initialVersion;
+        }
+
+        public String getInitialManifestKey() {
+            return initialManifestKey;
+        }
+
+        public void setInitialManifestKey(String initialManifestKey) {
+            this.initialManifestKey = initialManifestKey;
+        }
+
+        public long getPullIntervalMs() {
+            return pullIntervalMs;
+        }
+
+        public void setPullIntervalMs(long pullIntervalMs) {
+            this.pullIntervalMs = pullIntervalMs;
+        }
     }
 
     public static class Zenoh {
@@ -514,11 +563,20 @@ public class RmsProperties {
         private String modelVersion = "1.0.0";
         private String modelLocation = "classpath:thing-model/qc-robot-1.0.0.model.json";
         private String initRoute = "init";
-        private long propertyIntervalMs = 1000;
+        private long propertyIntervalMs = 5000;
+        private long positionIntervalMs = 200;
         private long ackTimeoutMs = 5000;
         private int ackRetries = 3;
         private String capabilityRevision = "nav-deployer-sim-1";
         private long reinitIntervalMs = 43200000L;
+
+        public long getPositionIntervalMs() {
+            return positionIntervalMs;
+        }
+
+        public void setPositionIntervalMs(long positionIntervalMs) {
+            this.positionIntervalMs = positionIntervalMs;
+        }
 
         public long getReinitIntervalMs() {
             return reinitIntervalMs;

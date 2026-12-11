@@ -57,7 +57,10 @@ public class ThingModelRobotSession {
     private volatile String robotCode;
     private ScheduledFuture<?> heartbeatTask;
     private ScheduledFuture<?> propertyTask;
+    private ScheduledFuture<?> positionTask;
     private ScheduledFuture<?> reinitTask;
+    private long lastPositionReportAt;
+    private double[] lastReportedPose;
 
     public ThingModelRobotSession(RmsProperties props,
                                   ThingModelReportGateway reportGateway,
@@ -206,6 +209,11 @@ public class ThingModelRobotSession {
         long propertyMs = Math.max(200L, props.getThingModel().getPropertyIntervalMs());
         heartbeatTask = scheduler.scheduleAtFixedRate(this::heartbeatSafe, heartbeatMs, heartbeatMs, TimeUnit.MILLISECONDS);
         propertyTask = scheduler.scheduleAtFixedRate(this::propertyReportSafe, propertyMs, propertyMs, TimeUnit.MILLISECONDS);
+        long positionTickMs = props.getThingModel().getPositionIntervalMs();
+        if (positionTickMs > 0) {
+            positionTask = scheduler.scheduleAtFixedRate(this::positionReportSafe,
+                    Math.max(50L, positionTickMs), Math.max(50L, positionTickMs), TimeUnit.MILLISECONDS);
+        }
         long reinitMs = props.getThingModel().getReinitIntervalMs();
         if (reinitMs > 0) {
             reinitTask = scheduler.scheduleAtFixedRate(this::refreshSessionSafe, reinitMs, reinitMs, TimeUnit.MILLISECONDS);
@@ -221,10 +229,16 @@ public class ThingModelRobotSession {
             propertyTask.cancel(false);
             propertyTask = null;
         }
+        if (positionTask != null) {
+            positionTask.cancel(false);
+            positionTask = null;
+        }
         if (reinitTask != null) {
             reinitTask.cancel(false);
             reinitTask = null;
         }
+        lastPositionReportAt = 0L;
+        lastReportedPose = null;
     }
 
     private void heartbeatSafe() {
@@ -238,11 +252,62 @@ public class ThingModelRobotSession {
 
     private void propertyReportSafe() {
         try {
-            reportGateway.reportProperties(robotState.currentProperties());
+            Map<String, Object> values = robotState.currentProperties();
+            reportGateway.reportProperties(values);
+            if (values.get("position") instanceof Map<?, ?> position) {
+                markPositionReported(position);
+            }
         } catch (Exception exception) {
             log.warn("thing model property report failed: {}", exception.getMessage());
             markChannelBroken();
         }
+    }
+
+    // 位置快通道：只含 position 的 property/report，判定与老协议 position/report 相同
+    private void positionReportSafe() {
+        try {
+            RmsProperties.Report report = props.getReport();
+            Map<String, Object> position = robotState.currentPosition();
+            if (position == null) {
+                return;
+            }
+            boolean intervalDue = System.currentTimeMillis() - lastPositionReportAt >= report.getPositionIntervalMs();
+            boolean thresholdExceeded = false;
+            double[] baseline = lastReportedPose;
+            if (baseline == null) {
+                thresholdExceeded = true;
+            } else {
+                double move = Math.hypot(doubleOf(position.get("x")) - baseline[0], doubleOf(position.get("y")) - baseline[1]);
+                double yawDelta = normalizeAngle(doubleOf(position.get("yaw")) - baseline[2]);
+                thresholdExceeded = move >= report.getPositionMoveThresholdM()
+                        || Math.abs(yawDelta) >= report.getPositionYawThresholdRad();
+            }
+            if (!intervalDue && !thresholdExceeded) {
+                return;
+            }
+            reportGateway.reportPosition(position);
+            markPositionReported(position);
+        } catch (Exception exception) {
+            log.warn("thing model position report failed: {}", exception.getMessage());
+            markChannelBroken();
+        }
+    }
+
+    private void markPositionReported(Map<?, ?> position) {
+        lastPositionReportAt = System.currentTimeMillis();
+        if (position.get("x") instanceof Number && position.get("y") instanceof Number
+                && position.get("yaw") instanceof Number) {
+            lastReportedPose = new double[]{doubleOf(position.get("x")), doubleOf(position.get("y")),
+                    doubleOf(position.get("yaw"))};
+        }
+    }
+
+    private static double doubleOf(Object value) {
+        return value instanceof Number number ? number.doubleValue() : 0.0;
+    }
+
+    private static double normalizeAngle(double angle) {
+        return Math.atan2(Math.sin(angle), Math.cos(angle));
     }
 
     // 空闲时云端会话丢失既不回 ACK 也没有事件可触发重连，定时重新 init 兜底（init 幂等）

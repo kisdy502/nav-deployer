@@ -145,6 +145,15 @@ public class RmsTaskService {
                 Map.of("template_code", templateCode));
     }
 
+    public java.util.Optional<RmsTemplateStore.Template> findTemplate(String templateId, String templateCode) {
+        String wantedId = firstNonBlank(templateId);
+        String wantedCode = firstNonBlank(templateCode);
+        return templateCatalog(null).stream()
+                .filter(template -> (wantedId != null && wantedId.equals(template.templateId()))
+                        || (wantedCode != null && wantedCode.equals(template.code())))
+                .findFirst();
+    }
+
     public RmsTemplateStore.Template addTemplateFromUrl(String templateId, String templateCode, String fileUrl,
                                                         String description, List<String> captureFilesUrl) {
         String content = downloadTemplate(fileUrl);

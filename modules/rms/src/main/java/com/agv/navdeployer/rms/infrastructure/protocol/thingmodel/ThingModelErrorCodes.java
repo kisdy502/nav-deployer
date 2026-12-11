@@ -53,6 +53,7 @@ public final class ThingModelErrorCodes {
     public static final String MODE_TASK_TIMEOUT = "MODE_TASK_TIMEOUT";
     public static final String RELOCATE_FAILED = "RELOCATE_FAILED";
     public static final String TEMPLATE_NOT_FOUND = "TEMPLATE_NOT_FOUND";
+    public static final String TEMPLATE_ALREADY_EXISTS = "TEMPLATE_ALREADY_EXISTS";
     public static final String TEMPLATE_DOWNLOAD_FAILED = "TEMPLATE_DOWNLOAD_FAILED";
     public static final String TEMPLATE_DOWNLOAD_HTTP_ERROR = "TEMPLATE_DOWNLOAD_HTTP_ERROR";
     public static final String TEMPLATE_DOWNLOAD_TIMEOUT = "TEMPLATE_DOWNLOAD_TIMEOUT";

@@ -95,13 +95,13 @@ logging:
 
 # ============================================================
 # RMS (robot-management-service) 对接：默认关闭。
-# 启用后上位机以机器人身份经 zenoh 上报状态、接收 RMS 任务指令；
+# 启用后上位机以机器人身份经 zenoh 上报状态、接收 RMS 任务指令；n
 # 移动类任务真实执行（委托 MoveTaskService -> follow_edge）。
 # ============================================================
 rms:
   enabled: ${RMS_ENABLED:true}
   # 接入协议：legacy = 老 Zenoh 协议（zioneer/{project}/robot/{code}/api/v1/...）；thing-model = 物模型协议（{robot_type}/{robot_sn}/...，robot_type 取 rms.robot.robot_type）
-  protocol: ${RMS_PROTOCOL:thing-model}
+  protocol: ${RMS_PROTOCOL:legacy}
   thing_model:
     # 路由第一段就是 rms.robot.robot_type（质检机器人固定 qc-robot，与老协议 register 同值），机器人不需要配置型号编号；
     # 型号由云端解析（已登记的用平台分配的型号，新机器人落到产品线下的型号），云端需已为该型号发布对应 model_version
@@ -110,7 +110,12 @@ rms:
     model_location: classpath:thing-model/qc-robot-1.0.0.model.json
     # 云端 init / auth 两个路由名都响应，默认用 v1.1 定名的 init
     init_route: init
-    property_interval_ms: 1000
+    # 全量属性上报周期；位置另有快通道（position_interval_ms），这里不必 1 秒
+    property_interval_ms: 5000
+    # 位置快通道：只含 position 的 property/report，按该周期检查；位移/角度超过阈值立即发，否则最久 1 秒发一次
+    # （阈值与基线沿用 rms.report 的 position_move_threshold_m / position_yaw_threshold_rad / position_interval_ms）。
+    # 云端每条上报都会推一次前端，不建议低于 200ms；0 表示关闭
+    position_interval_ms: 200
     ack_timeout_ms: 5000
     ack_retries: 3
     capability_revision: nav-deployer-sim-1

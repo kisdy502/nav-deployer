@@ -75,7 +75,7 @@ quality_inspection 阶段，【两阶段 task_id 相同】。robot 侧语义：t
 |---|---|---|---|---|
 | A 发布 | robot→RMS（RMS 订阅） | put | status/report（body+legacy）、legacy heartbeat、task/{id}/result_report | RmsReportGateway |
 | B 机器人查询 | robot→RMS（RMS 应答） | query | register、heartbeat | RmsServiceGateway |
-| C RMS 查询 | RMS→robot（本机 queryable） | queryable + reply | task/*、task_template/*、status/query、config、mapping/* | RmsCommandGateway |
+| C RMS 查询 | RMS→robot（本机 queryable） | queryable + reply | task/*、task_template/*、status/query、config、mapping/*、roll_call/wink | RmsCommandGateway |
 | — | ~~RMS 发布、robot 订阅~~ | — | 协议中不存在此方向 | — |
 
 心跳是 A+B 混合体（legacy put + body query 双通道，协议历史包袱），由 Session 同节拍调用两个网关。
@@ -169,6 +169,12 @@ MoveTaskService，无需 CoordinateTransformer。
 当前默认启用 RMS；Docker 可在根目录 `.env` 设置 `RMS_ENABLED=false` 关闭，
 重新创建 app 容器后生效。与 rosbridge 通道互不影响，操作见 [Docker 打包与部署](docker-deployment.md)。
 SSE/前端不动；后续可在前端加 RMS 任务面板（读 RmsTaskRegistry）。
+
+### 3.7 点名（roll_call/wink，已确认）
+云端 Query `roll_call/wink`，请求体固定 `{}`；回 `BodyReply`（status=0 表示已受理，
+不代表点名流程完成）。仿真没有指示灯：受理后经 `RollCallNotifier`（端口）→
+`RollCallSseNotifier` 发 SSE 事件 `roll-call`，前端全局弹窗代替头部绿灯闪烁 5 秒。
+本机无状态限制，恒受理；物模型协议无此接口（模型不含该 Action）。
 
 ## 4. 依赖与部署注意
 

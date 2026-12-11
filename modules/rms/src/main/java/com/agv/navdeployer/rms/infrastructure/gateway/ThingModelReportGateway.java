@@ -35,7 +35,11 @@ public class ThingModelReportGateway {
     private final ThingModelClock clock;
 
     private static final int HEARTBEAT_LOG_EVERY = 12;
+    private static final long POSITION_LOG_INTERVAL_MS = 5000L;
     private final java.util.concurrent.atomic.AtomicLong heartbeatCount = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong lastPositionLogAt = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong positionReports = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong lastPropertyTimestamp = new java.util.concurrent.atomic.AtomicLong();
     private volatile ZenohChannel channel;
     private volatile String robotTypeNo;
     private volatile String robotSn;
@@ -117,8 +121,27 @@ public class ThingModelReportGateway {
     }
 
     public boolean reportProperties(Map<String, Object> values) throws Exception {
-        publish(ThingModelRoutes.PROPERTY_REPORT, codec.report(codec.newMessageId(), values), true);
+        publish(ThingModelRoutes.PROPERTY_REPORT, codec.report(codec.newMessageId(), propertyTimestamp(), values), true);
         return true;
+    }
+
+    public void reportPosition(Map<String, Object> position) throws Exception {
+        Map<String, Object> values = new LinkedHashMap<>();
+        values.put("position", position);
+        positionReports.incrementAndGet();
+        long now = System.currentTimeMillis();
+        boolean logPayload = now - lastPositionLogAt.get() >= POSITION_LOG_INTERVAL_MS;
+        if (logPayload) {
+            lastPositionLogAt.set(now);
+            log.info("thing model position reports since last log: {}", positionReports.getAndSet(0));
+        }
+        publish(ThingModelRoutes.PROPERTY_REPORT, codec.report(codec.newMessageId(), propertyTimestamp(), values), logPayload);
+    }
+
+    // 云端对"同一时间戳、不同取值"的属性上报判冲突并整条丢弃：全量与位置两路共用严格递增的时间戳
+    long propertyTimestamp() {
+        long now = System.currentTimeMillis();
+        return lastPropertyTimestamp.accumulateAndGet(now, (previous, current) -> Math.max(current, previous + 1));
     }
 
     public boolean reportEvent(String eventId, Object data, boolean awaitAck) throws Exception {

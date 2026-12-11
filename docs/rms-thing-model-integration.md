@@ -9,9 +9,9 @@
 | 层 | 包 | 职责 | 现有参考 |
 |---|---|---|---|
 | 协议层 | `infrastructure/protocol/thingmodel/` | 路由与 key、Envelope 编解码、本地模型加载与自检、按模型校验 input / output、ACK 等待表、过期判断用的云端时钟偏差估计 | `ThingModelRoutes`、`ThingModelEnvelopeCodec`、`ThingModelRobotModel`、`ThingModelReplyAwaiter`、`ThingModelClock` |
-| 会话层 | `infrastructure/session/` | 启停顺序：`init` → 订阅 reply → 注册 Queryable → 心跳与属性定时；名单内事件的 ACK 等待、重发、断线暂存与补发；ACK 丢失或定时触发重新 `init` | `ThingModelRobotSession`、`ThingModelEventPublisher` |
+| 会话层 | `infrastructure/session/` | 启停顺序：`init` → 订阅 reply → 注册 Queryable → 心跳、全量属性、位置快通道定时；名单内事件的 ACK 等待、重发、断线暂存与补发；ACK 丢失或定时触发重新 `init` | `ThingModelRobotSession`、`ThingModelEventPublisher` |
 | 网关层（下行） | `infrastructure/gateway/ThingModelCommandGateway` | 解 Envelope → 过期检查 → 模型校验 input → 按 `action_id` 分发 → 模型校验 output；Action 在工作线程执行，同步 Action 不占 Zenoh 回调线程 | `ThingModelMapActions`、`ThingModelTemplateActions`、`ThingModelOpsActions`（任务类 Action 在网关内） |
-| 网关层（上行） | `infrastructure/gateway/ThingModelReportGateway` | `property/report`、`event/report`（名单内事件等 ACK，超时换 `message_id` 重发）、`capability/report` | |
+| 网关层（上行） | `infrastructure/gateway/ThingModelReportGateway` | `property/report`：全量默认 5 秒一次（`rms.thing_model.property_interval_ms`）；位置快通道只含 `position`，按 `rms.thing_model.position_interval_ms` 检查，位移 / 角度超阈值立即发、否则最久 1 秒发一次，日志每 5 秒最多 1 条；两路共用严格递增的 `timestamp`。`event/report`（名单内事件等 ACK，超时换 `message_id` 重发）、`capability/report` | |
 | 应用层 | `application/Rms*Service`、`infrastructure/log/RmsLogCollector`、`infrastructure/teach/RmsTeachCollector`、`infrastructure/inspection/RmsInspectionUploader`、`domain/RmsTemplateStore` | 业务逻辑，老协议与物模型共用 | |
 
 原则：
@@ -86,7 +86,7 @@
 3. 订阅 `event/report/reply`、`capability/report/reply`（ACK 通道）。
 4. 发 `init` Query；失败则 5 秒后重试，成功前不注册 Queryable、不处理下行命令。
 5. 注册 `property/get|set`、`action/invoke`、`capability/get|invoke` Queryable。
-6. 启动心跳与属性上报定时器。
+6. 启动心跳、全量属性上报与位置快通道定时器。
 7. 上报 capability 快照（等 ACK）和初始属性。
 8. 之后任务状态变化发 `task.result`（质检任务 COMPLETED 带 `result_report`，FAILED / CANCELLED 不带），结果文件、示教采集文件、日志上传到终态发对应事件，都等 ACK。
 
@@ -102,6 +102,8 @@
 | `init` 收到多条 reply | 云端多个实例都在应答，取第一条 `status=0` |
 | `event/report` 没人回 ACK | 事件不在云端 ACK 名单（`task.result`、`log.collect.result`、`task.result_files.uploaded`、`teach.capture.result`），或事件 / data 不符合模型（云端只 WARN 后丢弃） |
 | 重发收不到 ACK | 重发必须换新的 `message_id` |
+| RMS 日志出现 `ROBOT_PROPERTY_TIMESTAMP_CONFLICT`，该条属性上报被丢弃 | 同一机器人两条 `property/report` 的 `timestamp` 相同但取值不同；全量与位置两路的时间戳由 `ThingModelReportGateway.propertyTimestamp()` 统一分配（取当前时间与上次加 1 毫秒的较大值），新增上报入口必须走它，不要直接取系统时间 |
+| 位置更新慢 | 位置快通道关闭（`rms.thing_model.position_interval_ms` 为 0）或位移、角度未超过 `rms.report.position_move_threshold_m` / `position_yaw_threshold_rad`，此时只按基线周期更新：全量上报每 `rms.thing_model.property_interval_ms` 一次，快通道每 `rms.report.position_interval_ms` 一次（默认都是 1 秒） |
 | 地图类 Action 回 `ACTION_INPUT_INVALID` | 地图只认 `map_name`；地址字段名是 `map_url`（导入）、`upload_url`（导出、示教、日志），老 `log/collect` 的 `url` 已改名 |
 | 云端调用超时 | 同步类 Action 没在云端 ttl 内回包（重定位 150 s、导入 300 s、导出 120 s） |
 

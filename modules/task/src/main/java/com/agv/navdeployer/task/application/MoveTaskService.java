@@ -263,7 +263,7 @@ public class MoveTaskService {
                     throw new IllegalArgumentException("FOLLOW_PATH 任务必须携带 path_id 或 chain");
                 }
                 boolean chained = dto.chain() != null && !dto.chain().isEmpty();
-                Long headPathId = chained ? dto.chain().get(0).pathId() : dto.pathId();
+                Long headPathId = chained ? dto.chain().getFirst().pathId() : dto.pathId();
                 requireDeployedPath(headPathId);
                 List<SegmentPlan> chain = new java.util.ArrayList<>();
                 if (chained) {
@@ -283,8 +283,8 @@ public class MoveTaskService {
                 }
                 RobotPose pose = telemetry.mapPose();
                 if (!chained && pose != null && shouldReverseForNearestEnd(segments, pose.x(), pose.y())) {
-                    SegmentPlan firstEdge = segments.get(0);
-                    SegmentPlan lastEdge = segments.get(segments.size() - 1);
+                    SegmentPlan firstEdge = segments.getFirst();
+                    SegmentPlan lastEdge = segments.getLast();
                     segments = reversePathPlan(segments);
                     log.info("follow path {} reversed for nearest end: robot=({},{}) start=({},{}) end=({},{})",
                             dto.pathId(), pose.x(), pose.y(),
@@ -301,7 +301,7 @@ public class MoveTaskService {
                             String.format("%.2f", Math.hypot(pose.x() - firstEdge.sx(), pose.y() - firstEdge.sy())),
                             tuning.followPathStartRadius());
                 }
-                SegmentPlan last = segments.get(segments.size() - 1);
+                SegmentPlan last = segments.getLast();
                 task.setPathId(headPathId);
                 task.setGoalX(last.x());
                 task.setGoalY(last.y());

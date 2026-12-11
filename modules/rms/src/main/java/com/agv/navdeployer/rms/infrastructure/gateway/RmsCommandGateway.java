@@ -1,6 +1,7 @@
 package com.agv.navdeployer.rms.infrastructure.gateway;
 
 import com.agv.navdeployer.rms.infrastructure.inspection.RmsInspectionUploader;
+import com.agv.navdeployer.rms.application.RmsBodyOpsService;
 import com.agv.navdeployer.rms.application.RmsMapService;
 import com.agv.navdeployer.rms.application.RmsTelemetryService;
 import com.agv.navdeployer.rms.infrastructure.log.RmsLogCollector;
@@ -27,6 +28,7 @@ public class RmsCommandGateway {
     private final RmsTaskService taskService;
     private final RmsMapService mapService;
     private final RmsTelemetryService telemetryService;
+    private final RmsBodyOpsService bodyOpsService;
     private final RmsInspectionUploader inspectionUploader;
     private final RmsLogCollector logCollector;
     private final com.agv.navdeployer.rms.infrastructure.teach.RmsTeachCollector teachCollector;
@@ -37,6 +39,7 @@ public class RmsCommandGateway {
     public RmsCommandGateway(RmsTaskService taskService,
                              RmsMapService mapService,
                              RmsTelemetryService telemetryService,
+                             RmsBodyOpsService bodyOpsService,
                              RmsInspectionUploader inspectionUploader,
                              RmsLogCollector logCollector,
                              com.agv.navdeployer.rms.infrastructure.teach.RmsTeachCollector teachCollector,
@@ -45,6 +48,7 @@ public class RmsCommandGateway {
         this.taskService = taskService;
         this.mapService = mapService;
         this.telemetryService = telemetryService;
+        this.bodyOpsService = bodyOpsService;
         this.inspectionUploader = inspectionUploader;
         this.logCollector = logCollector;
         this.teachCollector = teachCollector;
@@ -208,6 +212,7 @@ public class RmsCommandGateway {
             case TASK_RESUME -> taskService.resumeTask(request.taskId());
             case TASK_STOP -> taskService.stopTask(request.taskId());
             case TASK_STATUS -> taskService.taskStatus(request.taskId());
+            case ROLL_CALL_WINK -> bodyOpsService.rollCall();
             default -> BodyReply.failure(501, "segment not supported: " + segment);
         };
     }

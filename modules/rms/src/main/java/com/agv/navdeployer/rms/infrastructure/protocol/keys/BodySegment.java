@@ -46,7 +46,9 @@ public enum BodySegment {
 
     LOG_COLLECT("log/collect", true),
 
-    TEACH_CAPTURE("teach/capture", true);
+    TEACH_CAPTURE("teach/capture", true),
+
+    ROLL_CALL_WINK("roll_call/wink", true);
 
     private final String segment;
     private final boolean supported;

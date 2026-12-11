@@ -88,7 +88,11 @@ public final class ThingModelEnvelopeCodec {
     }
 
     public String report(String messageId, Object payload) {
-        return encode(new RobotMessageEnvelope<>(messageId, System.currentTimeMillis(), null, null,
+        return report(messageId, System.currentTimeMillis(), payload);
+    }
+
+    public String report(String messageId, long timestamp, Object payload) {
+        return encode(new RobotMessageEnvelope<>(messageId, timestamp, null, null,
                 null, null, null, payload));
     }
 
