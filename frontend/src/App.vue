@@ -2,6 +2,7 @@
 import { onMounted } from 'vue'
 import { useRobotStore } from '@/stores/robot'
 import { useTasksStore } from '@/stores/tasks'
+import RollCallDialog from '@/components/RollCallDialog.vue'
 
 const robot = useRobotStore()
 onMounted(() => {
@@ -15,4 +16,5 @@ onMounted(() => {
 
 <template>
   <router-view />
+  <RollCallDialog />
 </template>

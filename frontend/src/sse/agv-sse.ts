@@ -1,4 +1,4 @@
-import type { ChargeTaskVO, MapModeTaskVO, MapSyncEvent, MoveTaskVO, ScanCloudEvent, TelemetrySnapshot } from '@/types/api'
+import type { ChargeTaskVO, MapModeTaskVO, MapSyncEvent, MoveTaskVO, RollCallEvent, ScanCloudEvent, TelemetrySnapshot } from '@/types/api'
 
 export interface AgvSseHandlers {
   onStatus?: (s: 'connecting' | 'open' | 'closed') => void
@@ -8,6 +8,7 @@ export interface AgvSseHandlers {
   onMapTask?: (t: MapModeTaskVO) => void
   onMapSync?: (e: MapSyncEvent) => void
   onChargeTask?: (t: ChargeTaskVO) => void
+  onRollCall?: (e: RollCallEvent) => void
 }
 
 /**
@@ -80,6 +81,10 @@ export function connectAgvSse(handlers: AgvSseHandlers) {
     es.addEventListener('charge', (e) => {
       const t = parse<ChargeTaskVO>(e.data)
       if (t) handlers.onChargeTask?.(t)
+    })
+    es.addEventListener('roll-call', (e) => {
+      const t = parse<RollCallEvent>(e.data)
+      if (t) handlers.onRollCall?.(t)
     })
   }
 

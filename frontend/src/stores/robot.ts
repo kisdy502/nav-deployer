@@ -4,7 +4,7 @@ import { connectAgvSse } from '@/sse/agv-sse'
 import { getRobotSnapshot, robotControl as robotControlApi, sendTeleop, setInitialPose as setInitialPoseApi, setArmHome } from '@/api/robot'
 import { useTasksStore } from './tasks'
 import { hasArmHomeOverride, armHome, ARM_ROLE_ORDER } from '@/utils/armJoints'
-import type { ScanCloud, TelemetrySnapshot } from '@/types/api'
+import type { RollCallEvent, ScanCloud, TelemetrySnapshot } from '@/types/api'
 
 const TRAIL_MAX = 2000
 
@@ -17,6 +17,9 @@ export const useRobotStore = defineStore('robot', () => {
   const scan1Cloud = shallowRef<ScanCloud | null>(null)
   const scan2Cloud = shallowRef<ScanCloud | null>(null)
   const started = ref(false)
+  const rollCall = ref<{ receivedAt: number; remainingMs: number } | null>(null)
+  let rollCallEndAt = 0
+  let rollCallTimer: number | undefined
   // 本 SSE 会话内曾见过 pose_initialized=true：用于区分"冷启动未定位"与
   // "定位失新（节点存活、TF 过期，可自动恢复）"。桥接断连≈机器人重启，回冷启动语义
   const seenInitialized = ref(false)
@@ -44,6 +47,34 @@ export const useRobotStore = defineStore('robot', () => {
       }
     }
     snapshot.value = t
+  }
+
+  function clearRollCallTimer() {
+    if (rollCallTimer !== undefined) {
+      window.clearInterval(rollCallTimer)
+      rollCallTimer = undefined
+    }
+  }
+
+  function dismissRollCall() {
+    clearRollCallTimer()
+    rollCall.value = null
+  }
+
+  /** 云端点名被机器人受理：提示持续 duration_ms 后自动消失；重复点名以最后一次为准重新计时 */
+  function onRollCall(e: RollCallEvent) {
+    const durationMs = Math.max(1000, e.duration_ms ?? 5000)
+    rollCallEndAt = Date.now() + durationMs
+    rollCall.value = { receivedAt: e.received_at, remainingMs: durationMs }
+    clearRollCallTimer()
+    rollCallTimer = window.setInterval(() => {
+      const left = rollCallEndAt - Date.now()
+      if (left <= 0) {
+        dismissRollCall()
+      } else if (rollCall.value) {
+        rollCall.value.remainingMs = left
+      }
+    }, 200)
   }
 
   /** 应用启动时调用一次：先拉一次快照兜底，再挂 SSE */
@@ -80,6 +111,7 @@ export const useRobotStore = defineStore('robot', () => {
       onChargeTask: (t) => useTasksStore().onChargeTask(t),
       onMapTask: (t) => useTasksStore().onMapTask(t),
       onMapSync: (e) => useTasksStore().onMapSync(e),
+      onRollCall,
     })
   }
 
@@ -113,6 +145,8 @@ export const useRobotStore = defineStore('robot', () => {
     battery,
     charging,
     seenInitialized,
+    rollCall,
+    dismissRollCall,
     start,
     control,
     setInitialPose,

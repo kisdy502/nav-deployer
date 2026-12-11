@@ -321,3 +321,11 @@ export interface MapSyncEvent {
   robotMapName?: string
   message?: string
 }
+
+/** roll-call 事件体：云端点名（老协议 roll_call/wink）已被机器人受理 */
+export interface RollCallEvent {
+  /** 机器人受理时刻（epoch 毫秒） */
+  received_at: number
+  /** 提示持续时长（毫秒），对应真机头部绿灯闪烁时长 */
+  duration_ms: number
+}

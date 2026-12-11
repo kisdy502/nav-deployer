@@ -13,6 +13,7 @@ import {
   Setting,
   Share,
   Tickets,
+  Upload,
 } from '@element-plus/icons-vue'
 import MapCanvas2 from '@/components/editor2/MapCanvas2.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
@@ -296,6 +297,7 @@ onBeforeUnmount(() => {})
         <el-button :icon="Odometer" @click="toggleMappingPanel">建图</el-button>
         <el-button :icon="Operation" @click="teleopVisible = true">遥控器</el-button>
         <el-button :icon="OfficeBuilding" type="primary" plain @click="manage2Visible = true">地图管理</el-button>
+        <el-button :icon="Upload" plain @click="router.push('/ota')">OTA 模拟</el-button>
         <el-button :icon="Tickets" plain @click="router.push('/tasks')">任务</el-button>
         <el-button :icon="Setting" plain @click="router.push('/config')">配置</el-button>
         <ThemeToggle />
