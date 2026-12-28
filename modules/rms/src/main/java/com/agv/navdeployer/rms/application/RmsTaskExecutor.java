@@ -239,7 +239,7 @@ public class RmsTaskExecutor {
             moveStatus = moveTask.status();
             moveError = moveTask.errorMessage();
         } catch (Exception exception) {
-            log.warn("rms task {} poll move task {} failed: {}", taskId, moveTaskId, exception.getMessage());
+            log.warn("rms task {} poll move task {} failed: {}", taskId, moveTaskId, exception.toString());
             scheduleMovePoll(taskId, moveTaskId);
             return;
         }

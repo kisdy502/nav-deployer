@@ -21,6 +21,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
@@ -30,6 +31,8 @@ public final class RosbridgeClient {
 
     private static final Logger log = LoggerFactory.getLogger(RosbridgeClient.class);
     private static final ObjectMapper MAPPER = new ObjectMapper();
+    // 握手超时：弱网 RTT~130ms 下正常握手 <2s；超时说明 TCP 被 accept 但 101 未回（rosbridge 卡死形态）
+    private static final int CONNECT_TIMEOUT_SECONDS = 10;
 
     private final String url;
     private final List<RosbridgeHandler> handlers = new CopyOnWriteArrayList<>();
@@ -48,6 +51,7 @@ public final class RosbridgeClient {
                 thread.setDaemon(true);
                 return thread;
             });
+    private volatile ScheduledFuture<?> pendingReconnect;
 
     public RosbridgeClient(String url, long reconnectDelayMs, RosbridgeHandler... handlers) {
         if (url == null || url.isBlank()) {
@@ -143,20 +147,48 @@ public final class RosbridgeClient {
     }
 
     private void open() {
+        closeStale(active.getAndSet(null));
+        pendingReconnect = null;
+        InnerClient client = new InnerClient(URI.create(url));
+        active.set(client);
+        boolean connected;
         try {
-            InnerClient client = new InnerClient(URI.create(url));
-            active.set(client);
-            client.connectBlocking();
+            connected = client.connectBlocking(CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             running.set(false);
+            closeStale(client);
+            return;
         } catch (RuntimeException exception) {
             log.warn("rosbridge connect failed: {}", exception.getMessage());
+            scheduleReconnect();
+            return;
+        }
+        if (!connected && !client.isClosed()) {
+            // onClose 还没来（连接挂死而非失败）：主动关死链触发 onClose 重连；
+            // 若因竞态 onClose 与这里双重排程，由 pendingReconnect 去重
+            closeStale(client);
             scheduleReconnect();
         }
     }
 
-    private void onInnerOpen() {
+    // 重连前必须显式关旧连接：弱网下 TCP 死链要 15~30 分钟才被服务端回收，僵尸连接堆积会拖死 rosbridge
+    private void closeStale(InnerClient stale) {
+        if (stale == null) {
+            return;
+        }
+        try {
+            stale.close();
+        } catch (RuntimeException exception) {
+            log.debug("stale rosbridge client close failed: {}", exception.getMessage());
+        }
+    }
+
+    private void onInnerOpen(InnerClient sender) {
+        if (active.get() != sender) {
+            sender.close();
+            return;
+        }
         log.info("rosbridge connected: {}", url);
         new ArrayList<>(advertisements.values()).forEach(this::sendAdvertise);
         new ArrayList<>(subscriptions.values()).forEach(this::sendSubscribe);
@@ -164,7 +196,11 @@ public final class RosbridgeClient {
         handlers.forEach(RosbridgeHandler::onConnected);
     }
 
-    private void onInnerClose(int statusCode, String reason) {
+    private void onInnerClose(InnerClient sender, int statusCode, String reason) {
+        if (active.get() != sender) {
+            log.info("stale rosbridge connection closed: code={}, reason={}", statusCode, reason);
+            return;
+        }
         log.info("rosbridge disconnected: code={}, reason={}", statusCode, reason);
         handlers.forEach(handler -> handler.onDisconnected(statusCode, reason == null ? "" : reason));
         scheduleReconnect();
@@ -201,7 +237,11 @@ public final class RosbridgeClient {
         if (!running.get()) {
             return;
         }
-        reconnectScheduler.schedule(this::open, reconnectDelayMs, TimeUnit.MILLISECONDS);
+        // 已有待执行的重连任务则不重复排（超时主动 close 与 onClose 的竞态会双触发）
+        if (pendingReconnect != null && !pendingReconnect.isDone()) {
+            return;
+        }
+        pendingReconnect = reconnectScheduler.schedule(this::open, reconnectDelayMs, TimeUnit.MILLISECONDS);
     }
 
     private void sendSubscribe(Subscription subscription) {
@@ -244,7 +284,7 @@ public final class RosbridgeClient {
 
         @Override
         public void onOpen(ServerHandshake handshake) {
-            RosbridgeClient.this.onInnerOpen();
+            RosbridgeClient.this.onInnerOpen(this);
         }
 
         @Override
@@ -260,7 +300,7 @@ public final class RosbridgeClient {
 
         @Override
         public void onClose(int statusCode, String reason, boolean remote) {
-            RosbridgeClient.this.onInnerClose(statusCode, reason);
+            RosbridgeClient.this.onInnerClose(this, statusCode, reason);
         }
 
         @Override

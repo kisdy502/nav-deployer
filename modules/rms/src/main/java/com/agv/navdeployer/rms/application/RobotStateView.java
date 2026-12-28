@@ -317,6 +317,7 @@ public class RobotStateView {
     }
 
     private static BodyFullStatusData.Battery batteryPack(int id, double pct, boolean charging, String now) {
+        // 真机契约：level 是 0~1 比例，percentage 才是 0~100 百分数，两者不可都填百分数
         return new BodyFullStatusData.Battery(
                 SIM_BATTERY_ID,
                 round(FULL_CAPACITY_MAH * pct / 100.0),
@@ -324,7 +325,7 @@ public class RobotStateView {
                 0.0,
                 id,
                 charging,
-                round(pct),
+                Math.round(pct * 100.0) / 10000.0,
                 round(pct),
                 "agv",
                 charging ? 1 : 0,

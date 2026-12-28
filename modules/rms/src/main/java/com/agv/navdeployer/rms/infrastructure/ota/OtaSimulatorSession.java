@@ -2,6 +2,7 @@ package com.agv.navdeployer.rms.infrastructure.ota;
 
 import com.agv.navdeployer.rms.infrastructure.config.RmsProperties;
 import com.agv.navdeployer.rms.infrastructure.protocol.thingmodel.ThingModelEnvelopeCodec;
+import com.agv.navdeployer.rms.infrastructure.zenoh.RmsMessageLog;
 import com.agv.navdeployer.rms.infrastructure.zenoh.ZenohChannel;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zioneer.robotmanager.common.thingmodel.message.RobotMessageEnvelope;
@@ -64,6 +65,7 @@ public class OtaSimulatorSession {
     private String currentActionStatus;
     private List<Map<String, Object>> lastDownloadUrls = List.of();
     private volatile String lastError;
+    private boolean pullNoReply;
 
     public OtaSimulatorSession(RmsProperties props, ObjectMapper mapper) {
         this.props = props;
@@ -257,14 +259,24 @@ public class OtaSimulatorSession {
     }
 
     private void pullTasksLocked() throws Exception {
+        String key = OtaProtocolRoutes.key(robotType, robotSn, OtaProtocolRoutes.TASK_GET);
         String requestId = codec.newMessageId();
         String request = codec.request(requestId, Map.of(), props.getZenoh().getQueryTimeoutMs());
-        Optional<String> reply = channel.query(
-                OtaProtocolRoutes.key(robotType, robotSn, OtaProtocolRoutes.TASK_GET),
-                request, props.getZenoh().getQueryTimeoutMs());
+        RmsMessageLog.outboundQuery(key, request);
+        Optional<String> reply = channel.query(key, request, props.getZenoh().getQueryTimeoutMs());
         if (reply.isEmpty()) {
+            // 无回包 = RMS 上没有 ota/task/get 的应答方：OTA 网关未部署，或两边 zenoh 不在同一 namespace/router
+            lastError = "RMS 无响应：ota/task/get 超时 " + props.getZenoh().getQueryTimeoutMs()
+                    + "ms（检查 RMS 是否部署 OTA 网关、两边 zenoh 的 namespace 与 router 是否一致）";
+            if (!pullNoReply) {
+                pullNoReply = true;
+                history(lastError);
+                log.warn("ota task/get no reply within {}ms", props.getZenoh().getQueryTimeoutMs());
+            }
             return;
         }
+        pullNoReply = false;
+        RmsMessageLog.inboundReply(key, reply.get());
         RobotMessageEnvelope<Object> envelope = codec.decodeReply(reply.get(), requestId);
         if (envelope.getStatus() == null || envelope.getStatus() != ThingModelEnvelopeCodec.STATUS_SUCCESS) {
             lastError = "task/get rejected: " + envelope.getErrorCode();
@@ -302,6 +314,7 @@ public class OtaSimulatorSession {
 
     private void onAction(Sample sample) {
         String raw = sampleText(sample);
+        RmsMessageLog.inboundPublish(String.valueOf(sample.getKeyExpr()), raw);
         synchronized (lock) {
             try {
                 RobotMessageEnvelope<Object> envelope = codec.decodeEnvelope(raw);
@@ -372,15 +385,19 @@ public class OtaSimulatorSession {
         if (packageId == null) {
             return;
         }
+        String key = OtaProtocolRoutes.key(robotType, robotSn, OtaProtocolRoutes.PACKAGE_DOWNLOAD_URL);
         String requestId = codec.newMessageId();
         String request = codec.request(requestId, Map.of("package_id", packageId),
                 props.getZenoh().getQueryTimeoutMs());
-        Optional<String> reply = channel.query(
-                OtaProtocolRoutes.key(robotType, robotSn, OtaProtocolRoutes.PACKAGE_DOWNLOAD_URL),
-                request, props.getZenoh().getQueryTimeoutMs());
+        RmsMessageLog.outboundQuery(key, request);
+        Optional<String> reply = channel.query(key, request, props.getZenoh().getQueryTimeoutMs());
         if (reply.isEmpty()) {
+            lastError = "RMS 无响应：package/download-url 超时 " + props.getZenoh().getQueryTimeoutMs() + "ms";
+            history(lastError);
+            log.warn("ota package/download-url no reply within {}ms", props.getZenoh().getQueryTimeoutMs());
             return;
         }
+        RmsMessageLog.inboundReply(key, reply.get());
         RobotMessageEnvelope<Object> envelope = codec.decodeReply(reply.get(), requestId);
         if (envelope.getStatus() == null || envelope.getStatus() != ThingModelEnvelopeCodec.STATUS_SUCCESS) {
             history("下载地址查询被拒绝：" + envelope.getErrorCode());
@@ -402,7 +419,9 @@ public class OtaSimulatorSession {
         payload.put("reported_at", System.currentTimeMillis());
         String messageId = codec.newMessageId();
         String json = codec.report(messageId, payload);
-        channel.publish(OtaProtocolRoutes.key(robotType, robotSn, OtaProtocolRoutes.ACTION_REPORT), json);
+        String key = OtaProtocolRoutes.key(robotType, robotSn, OtaProtocolRoutes.ACTION_REPORT);
+        RmsMessageLog.outboundPublish(key, json);
+        channel.publish(key, json);
         currentActionStatus = status;
         history("上报 " + status + " action_id=" + actionId
                 + (failureDetail == null ? "" : " detail=" + failureDetail));
@@ -411,7 +430,9 @@ public class OtaSimulatorSession {
     private void reportManifestLocked() throws Exception {
         String messageId = codec.newMessageId();
         String json = codec.report(messageId, Map.of("manifest", currentManifest));
-        channel.publish(OtaProtocolRoutes.key(robotType, robotSn, OtaProtocolRoutes.MANIFEST_REPORT), json);
+        String key = OtaProtocolRoutes.key(robotType, robotSn, OtaProtocolRoutes.MANIFEST_REPORT);
+        RmsMessageLog.outboundPublish(key, json);
+        channel.publish(key, json);
         manifestReported = true;
         history("已上报当前版本清单（版本 " + activeVersion + "）");
     }
@@ -447,6 +468,7 @@ public class OtaSimulatorSession {
 
     private void onAck(Sample sample) {
         String raw = sampleText(sample);
+        RmsMessageLog.inboundPublish(String.valueOf(sample.getKeyExpr()), raw);
         synchronized (lock) {
             try {
                 RobotMessageEnvelope<Object> envelope = codec.decodeEnvelope(raw);
@@ -463,9 +485,11 @@ public class OtaSimulatorSession {
         synchronized (lock) {
             try {
                 String raw = ZenohChannel.readPayload(query);
+                RmsMessageLog.inboundQuery(key, raw);
                 RobotMessageEnvelope<Object> envelope = codec.decodeEnvelope(raw);
                 String json = codec.successReply(envelope.getMessageId(), Map.of("manifest", currentManifest));
                 ZenohChannel.replyJson(query, json);
+                RmsMessageLog.outboundReply(key, json);
                 history("响应云端清单拉取，当前版本 " + activeVersion);
             } catch (Exception exception) {
                 ZenohChannel.replyError(query, exception.getMessage());

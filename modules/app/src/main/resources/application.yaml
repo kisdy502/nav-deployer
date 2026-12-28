@@ -196,10 +196,12 @@ sim_agv:
   robot_http_port: ${SIM_AGV_HTTP_PORT:8080}
   # Must match the bridge agv_id (child_frame_id = <agv_id>/base_link).
   tf_child_frame: ${SIM_AGV_TF_CHILD_FRAME:AGV001/base_link}
-  tf_throttle_ms: 0
+  # 服务端 /tf 100Hz，UI 10Hz 足够；弱网 VPN 下不限流会拖死 rosbridge 写队列
+  tf_throttle_ms: 100
   # /odom（里程计位姿+速度）：odom_relay_node 转发，twist 驱动状态栏速度显示；
   # 位姿部分同时补充两段式插值环（odom→base_link 段），与 /tf 同源不冲突
   odom_enabled: ${SIM_AGV_ODOM_ENABLED:true}
+  odom_throttle_ms: 100
   scan_throttle_ms: 200
   # rosbridge 收发消息日志（按消息价值分级）：
   # 指令类（call_service/service_response/action goal·result/重定位/切图）——每条必打、

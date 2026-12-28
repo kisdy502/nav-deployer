@@ -115,7 +115,8 @@ public class RosbridgeConfig {
             rosbridgeClient.subscribe(props.getPoseTopic(), props.getPoseTopicType(), 0, 0);
             rosbridgeClient.subscribe(props.getTfTopic(), props.getTfTopicType(), props.getTfThrottleMs(), 0);
             if (props.isOdomEnabled()) {
-                rosbridgeClient.subscribe(props.getOdomTopic(), props.getOdomTopicType(), 0, 0);
+                rosbridgeClient.subscribe(props.getOdomTopic(), props.getOdomTopicType(),
+                        props.getOdomThrottleMs(), 0);
             }
             if (props.isScanEnabled()) {
                 rosbridgeClient.subscribe(props.getScanTopic1(), props.getScanTopicType(), props.getScanThrottleMs(), 0);

@@ -25,6 +25,7 @@ public class SimAgvProperties {
     private int tfThrottleMs = 100;
     private boolean odomEnabled = false;
     private String odomTopic = "/odom";
+    private int odomThrottleMs = 100;
     private boolean scanEnabled = true;
     private String scanTopic1 = "/scan_1";
     private String scanTopic2 = "/scan_2";
@@ -208,6 +209,14 @@ public class SimAgvProperties {
 
     public void setOdomTopic(String odomTopic) {
         this.odomTopic = odomTopic;
+    }
+
+    public int getOdomThrottleMs() {
+        return odomThrottleMs;
+    }
+
+    public void setOdomThrottleMs(int odomThrottleMs) {
+        this.odomThrottleMs = odomThrottleMs;
     }
 
     public boolean isScanEnabled() {

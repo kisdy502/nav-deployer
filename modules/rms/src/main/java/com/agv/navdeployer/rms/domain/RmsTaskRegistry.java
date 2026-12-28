@@ -6,6 +6,7 @@ import com.agv.navdeployer.rms.domain.RmsTaskStatus;
 import com.agv.navdeployer.rms.infrastructure.repository.RmsTaskRecord;
 import com.agv.navdeployer.rms.infrastructure.repository.mapper.RmsTaskRecordMapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,6 +29,14 @@ public class RmsTaskRegistry {
 
     private final RmsTaskRecordMapper recordMapper;
 
+    // 历史落库必须异步：zenoh 查询回调线程同步写库，数据库连接池异常时会拖到 RMS 的 5s 回包超时之外
+    private final java.util.concurrent.ExecutorService persistExecutor =
+            java.util.concurrent.Executors.newSingleThreadExecutor(runnable -> {
+                Thread thread = new Thread(runnable, "rms-task-record-persist");
+                thread.setDaemon(true);
+                return thread;
+            });
+
     public RmsTaskRegistry() {
         this(null);
     }
@@ -35,6 +44,16 @@ public class RmsTaskRegistry {
     @Autowired
     public RmsTaskRegistry(RmsTaskRecordMapper recordMapper) {
         this.recordMapper = recordMapper;
+    }
+
+    @PreDestroy
+    void shutdown() {
+        persistExecutor.shutdown();
+        try {
+            persistExecutor.awaitTermination(3, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     public Optional<RmsTask> find(String taskId) {
@@ -100,8 +119,22 @@ public class RmsTaskRegistry {
         if (recordMapper == null) {
             return;
         }
+        RmsTaskRecord record;
         try {
-            RmsTaskRecord record = toRecord(task);
+            record = toRecord(task);
+        } catch (Exception exception) {
+            log.warn("rms task {} persist history failed: {}", task.taskId(), exception.toString());
+            return;
+        }
+        try {
+            persistExecutor.execute(() -> write(record, insert));
+        } catch (java.util.concurrent.RejectedExecutionException exception) {
+            log.warn("rms task {} persist history skipped: executor is shutting down", task.taskId());
+        }
+    }
+
+    private void write(RmsTaskRecord record, boolean insert) {
+        try {
             if (insert) {
                 // RMS 复用同一 task_id 重派单：先删后插防主键冲突，勿改成裸 insert
                 recordMapper.deleteById(record.getTaskId());
@@ -110,7 +143,7 @@ public class RmsTaskRegistry {
                 recordMapper.updateById(record);
             }
         } catch (Exception exception) {
-            log.warn("rms task {} persist history failed: {}", task.taskId(), exception.getMessage());
+            log.warn("rms task {} persist history failed: {}", record.getTaskId(), exception.toString());
         }
     }
 
