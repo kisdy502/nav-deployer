@@ -10,6 +10,9 @@ services:
     build:
       context: .
       dockerfile: docker/Dockerfile
+      # 私仓认证 settings（模板 docker/maven-settings.example.xml，实际文件不入 git）
+      secrets:
+        - maven_settings
     image: nav-deployer:sim34
     container_name: nav-deployer-sim34
     ports:
@@ -30,3 +33,7 @@ services:
 volumes:
   nav_deployer_logs:
   nav_deployer_templates:
+
+secrets:
+  maven_settings:
+    file: ./docker/maven-settings.local.xml

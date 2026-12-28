@@ -24,7 +24,11 @@ COPY modules/map/pom.xml modules/map/
 COPY modules/robot-gateway/pom.xml modules/robot-gateway/
 COPY modules/rms/pom.xml modules/rms/
 COPY modules/app/pom.xml modules/app/
-RUN mvn -B dependency:go-offline
+# 私有依赖（com.zioneer.robotmanager）在 artifactory 且匿名读 401：settings 经 build secret 注入
+# （模板 docker/maven-settings.example.xml -> 实际 docker/maven-settings.local.xml，不入 git）；
+# required=false 兼容无私仓需求的构建方（缺 secret 时行为同旧版，只走 central）
+RUN --mount=type=secret,id=maven_settings,required=false \
+    sh -c 'if [ -f /run/secrets/maven_settings ]; then cp /run/secrets/maven_settings /root/.m2/settings.xml; fi && mvn -B dependency:go-offline'
 
 # 再拷贝各模块源码（源码变更时不会重新下载依赖）
 COPY modules/common/src modules/common/src

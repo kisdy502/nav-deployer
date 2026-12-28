@@ -21,3 +21,5 @@ data/*
 .env
 # 仓库里的大文件压缩包
 *.zip
+# maven private repo credentials go in via build secret, not the build context
+docker/maven-settings.local.xml

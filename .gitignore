@@ -47,3 +47,6 @@ docker/inspection-images/*
 !docker/inspection-images/.gitkeep
 
 !docker/multi-robot/chassis-slot-*/.env
+
+# maven private repo credentials (docker build secret source, template: docker/maven-settings.example.xml)
+docker/maven-settings.local.xml
