@@ -22,7 +22,6 @@ import java.util.function.BiConsumer;
 public class RmsArmSequencer {
 
     private static final Logger log = LoggerFactory.getLogger(RmsArmSequencer.class);
-    private static final double ARM_PHASE_SEC = 6.0;
 
     private final RmsTaskRegistry registry;
     private final RmsProperties props;
@@ -67,7 +66,7 @@ public class RmsArmSequencer {
 
     public void simulateFetchCable(RmsTask task, BiConsumer<RmsTask, String> fail,
                                    java.util.function.Consumer<RmsTask> complete) {
-        runSequence(task, "fetch_cable", props.getBehavior().getActionDurationMs(),
+        runSequence(task, "fetch_cable", props.getBehavior().getFetchCableDurationMs(),
                 simProps.getArmFetchCablePose(), "取放线束位姿", "deploy(展开取放线束位)", fail, complete);
     }
 
@@ -139,8 +138,9 @@ public class RmsArmSequencer {
 
     private boolean armPhase(RmsTask task, List<String> names, String label, double[] targets,
                              BiConsumer<RmsTask, String> fail) {
+        double phaseSec = Math.max(0.5, props.getBehavior().getArmPhaseSec());
         try {
-            RosCommandDispatcher.ArmMoveResult result = armDispatcher.armMove("left", targets, ARM_PHASE_SEC).join();
+            RosCommandDispatcher.ArmMoveResult result = armDispatcher.armMove("left", targets, phaseSec).join();
             if (result == null || !result.success()) {
                 fail.accept(task, "arm " + label + " 被拒绝: " + (result == null ? "null" : result.message()));
                 return false;
@@ -151,7 +151,7 @@ public class RmsArmSequencer {
         }
         // 到位等待必须按墙钟给足余量，否则仿真侧还在走就被判超时（AGV_NODE_FAILED 到位超时）。
         long deadline = System.currentTimeMillis() + Math.max(
-                (long) (ARM_PHASE_SEC * 1000) + 8000,
+                (long) (phaseSec * 1000) + 8000,
                 props.getBehavior().getArmPhaseWallClockTimeoutMs());
         while (System.currentTimeMillis() < deadline) {
             if (!dwell(task, 200)) {

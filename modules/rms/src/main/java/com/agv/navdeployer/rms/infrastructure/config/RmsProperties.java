@@ -439,13 +439,31 @@ public class RmsProperties {
     public static class Behavior {
         private long inspectionDurationMs = 8000;
         private long armPhaseWallClockTimeoutMs = 60000;
+        private double armPhaseSec = 6.0;
         private long actionDurationMs = 3000;
+        private long fetchCableDurationMs = 6000;
         private String inspectionResult = "OK";
         private String inspectionImageDir = "";
         private String teachSampleDir = "";
         private String templateDir = "data/rms-templates";
         private Pose homePose;
         private List<String> compatibleChargers = new ArrayList<>();
+
+        public double getArmPhaseSec() {
+            return armPhaseSec;
+        }
+
+        public void setArmPhaseSec(double armPhaseSec) {
+            this.armPhaseSec = armPhaseSec;
+        }
+
+        public long getFetchCableDurationMs() {
+            return fetchCableDurationMs;
+        }
+
+        public void setFetchCableDurationMs(long fetchCableDurationMs) {
+            this.fetchCableDurationMs = fetchCableDurationMs;
+        }
 
         public long getInspectionDurationMs() {
             return inspectionDurationMs;

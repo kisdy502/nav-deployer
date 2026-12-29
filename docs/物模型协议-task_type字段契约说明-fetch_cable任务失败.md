@@ -101,11 +101,11 @@ startRequest.setTaskType("action");
 模板已下发后重新触发 pick 步骤，预期（有臂遥测时）：
 
 - 机器人日志依次出现：
-  - `rms task {task_id} simulated fetch_cable start: armSequence=true dwell=3000ms`
+  - `rms task {task_id} simulated fetch_cable start: armSequence=true dwell=6000ms`
   - `phase 1/3: deploy(展开取放线束位)` → `arm deploy(展开取放线束位) reached`
   - `phase 3/3: retract to home` → `arm retract(收拢归位) reached`
-- 约 15 秒（展开 6s + 保持 3s + 收回 6s，到位即止）后步骤转 `COMPLETED`
-- 无臂遥测（`armSequence=false`）时退回 3 秒定时占位后 `COMPLETED`
+- 约 18 秒（展开 6s + 保持 6s + 收回 6s，到位即止；`rms.behavior.arm_phase_sec` / `fetch_cable_duration_ms` 可调）后步骤转 `COMPLETED`
+- 无臂遥测（`armSequence=false`）时退回 6 秒定时占位后 `COMPLETED`
 - `task.result` 只有状态字段（`action_status=3`），不带 `result_report`，取放线束步骤按状态终态即可消费
 - 阶段被拒或到位超时 → `action_status=13`（`agv_node_failed`），msg 形如 `arm deploy(展开取放线束位) 到位超时（可能被限位截断）`
 - 不再出现 `no destination for task`
