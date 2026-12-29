@@ -5,7 +5,7 @@ import com.agv.navdeployer.rms.domain.RmsTemplateStore;
 import org.springframework.stereotype.Component;
 
 /**
- * 任务模板闸门：charge/replace_battery/quality_inspection 类任务必须在下发前完成模板下发。
+ * 任务模板闸门：charge/replace_battery/quality_inspection/fetch_cable 类任务必须在下发前完成模板下发。
  */
 @Component
 public class RmsTemplateGate {
@@ -21,7 +21,7 @@ public class RmsTemplateGate {
             return false;
         }
         if (!(task.isTemplate("charge") || task.isTemplate("replace_battery")
-                || task.isTemplate("quality_inspection"))) {
+                || task.isTemplate("quality_inspection") || task.isTemplate("fetch_cable"))) {
             return false;
         }
         return templateStore.find(templateCodeOf(task)).isEmpty();

@@ -134,6 +134,20 @@ public class MapV2Controller {
         return ApiResponse.ok(mapModeTaskService.switchV2Map(id, dto == null ? null : dto.robotMapName()));
     }
 
+    @Operation(summary = "机器人侧地图列表", description = "调 list_maps 罗列机器人本地地图名，供从机器人导入选择")
+    @GetMapping("/robot-maps")
+    public ApiResponse<List<String>> robotMaps() {
+        return ApiResponse.ok(mapModeTaskService.listRobotMaps());
+    }
+
+    @Operation(summary = "从机器人导入地图", description = "调 /agv/get_map 拉取机器人侧栅格入库（同名覆盖并关联 robot_map_name），自动发布 PUBLISHED；"
+            + "适用于命令行 save_map、历史地图等未经上位机编排保存的地图")
+    @PostMapping("/from-robot")
+    public ApiResponse<MapV2DTO> importFromRobot(
+            @Valid @RequestBody com.agv.navdeployer.task.application.cmd.RobotMapImportCmd dto) {
+        return ApiResponse.ok(mapModeTaskService.importRobotMap(dto.robotMapName()));
+    }
+
     @Operation(summary = "替换底图为实时栅格", description = "用当前 /map 栅格替换地图底图，元数据保持不变，版本 +1")
     @PostMapping("/{id}/grid-from-live")
     public ApiResponse<MapV2DTO> replaceGridFromLive(@PathVariable Long id,

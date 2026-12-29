@@ -8,8 +8,10 @@ import {
   createMapFromLiveV2,
   deleteMapV2,
   downloadMapPackageV2,
+  importFromRobotV2,
   importMapZipV2,
   listMapsV2,
+  listRobotMapsV2,
   publishMapV2,
   replaceGridFromLiveV2,
   switchMapV2,
@@ -28,6 +30,9 @@ const creating = ref(false)
 const createName = ref('')
 const importName = ref('')
 const fileRef = ref<UploadFile | null>(null)
+const robotMapNames = ref<string[]>([])
+const selectedRobotMap = ref('')
+const importingRobot = ref(false)
 
 const visible = computed({
   get: () => props.modelValue,
@@ -71,6 +76,27 @@ async function importZip(uploadFile: UploadFile) {
     await refresh()
   } finally {
     // 阻止 el-upload 自动上传
+  }
+}
+
+async function importFromRobot() {
+  if (!selectedRobotMap.value) return ElMessage.warning('请选择机器人侧地图')
+  importingRobot.value = true
+  try {
+    await importFromRobotV2(selectedRobotMap.value)
+    ElMessage.success(`已从机器人导入「${selectedRobotMap.value}」并发布`)
+    selectedRobotMap.value = ''
+    await refresh()
+  } finally {
+    importingRobot.value = false
+  }
+}
+
+async function loadRobotMaps() {
+  try {
+    robotMapNames.value = await listRobotMapsV2()
+  } catch {
+    robotMapNames.value = []
   }
 }
 
@@ -137,6 +163,19 @@ function statusTag(status: string) {
       <el-upload :show-file-list="false" :auto-upload="false" :on-change="importZip" :before-upload="beforeUpload" accept=".zip">
         <el-button>导入新格式 zip</el-button>
       </el-upload>
+
+      <el-divider direction="vertical" />
+
+      <el-select
+        v-model="selectedRobotMap"
+        placeholder="机器人侧地图"
+        style="width: 180px"
+        clearable filterable
+        @focus="loadRobotMaps"
+      >
+        <el-option v-for="n in robotMapNames" :key="n" :label="n" :value="n" />
+      </el-select>
+      <el-button :loading="importingRobot" @click="importFromRobot">从机器人导入</el-button>
     </div>
 
     <el-table :data="maps" v-loading="loading" size="default" border>

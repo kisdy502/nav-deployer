@@ -464,6 +464,20 @@ public class MapModeTaskService {
         return result.mapNames();
     }
 
+    public MapV2DTO importRobotMap(String robotMapName) {
+        RobotGrid grid = fetchRobotGrid(robotMapName);
+        MapMeta existing = mapMetaService.findByUploadName(robotMapName);
+        MapV2DTO saved;
+        if (existing != null) {
+            saved = mapMetaService.replaceRobotGrid(existing.getId(), robotMapName, grid);
+        } else {
+            saved = mapMetaService.createFromRobotGrid(robotMapName, grid);
+        }
+        mapMetaService.publish(saved.id(), "map-mode-sync");
+        log.info("v2 map imported from robot: mapId={}, robotMapName={}", saved.id(), robotMapName);
+        return saved;
+    }
+
     @Scheduled(fixedDelay = 5000)
     public void alignActiveMapWithRobot() {
         if (!telemetry.statusFresh()) {

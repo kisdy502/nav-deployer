@@ -28,6 +28,11 @@ export const getMapFullV2 = (id: number) => get<MapFullVO>(`/maps/${id}/full`)
 export const getMapGridV2 = (id: number) => get<MapGridVO>(`/maps/${id}/grid`)
 export const createMapFromLiveV2 = (map_name: string, modified_by?: string) =>
   post<MapV2VO>('/maps/from-live', { map_name, modified_by })
+/** 机器人侧地图名列表（list_maps），供"从机器人导入"选择 */
+export const listRobotMapsV2 = () => get<string[]>('/maps/robot-maps')
+/** 从机器人导入：get_map 拉栅格入库（同名覆盖并关联 robot_map_name），自动发布 */
+export const importFromRobotV2 = (robot_map_name: string) =>
+  post<MapV2VO>('/maps/from-robot', { robot_map_name })
 export const updateMapV2 = (id: number, dto: { map_name?: string; robot_map_name?: string; modified_by?: string }) =>
   put<MapV2VO>(`/maps/${id}`, dto)
 export const publishMapV2 = (id: number, modified_by?: string) =>
