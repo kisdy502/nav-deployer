@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.function.BiConsumer;
 
 /**
- * 机械臂质检序列：展开到质检位 → 保持 → 收拢归位，全部经 arm_move 下发并以关节位置闭环确认。
+ * 机械臂作业序列（质检 / 取放线束，位姿各自配置）：展开到作业位 → 保持 → 收拢归位，全部经 arm_move 下发并以关节位置闭环确认。
  */
 @Component
 public class RmsArmSequencer {
@@ -61,44 +61,60 @@ public class RmsArmSequencer {
 
     public void simulateInspection(RmsTask task, BiConsumer<RmsTask, String> fail,
                                    java.util.function.Consumer<RmsTask> complete) {
-        long dwellMs = Math.max(0L, props.getBehavior().getInspectionDurationMs());
+        runSequence(task, "inspection", props.getBehavior().getInspectionDurationMs(),
+                simProps.getArmInspectPose(), "质检位姿", "deploy(展开质检位)", fail, complete);
+    }
+
+    public void simulateFetchCable(RmsTask task, BiConsumer<RmsTask, String> fail,
+                                   java.util.function.Consumer<RmsTask> complete) {
+        runSequence(task, "fetch_cable", props.getBehavior().getActionDurationMs(),
+                simProps.getArmFetchCablePose(), "取放线束位姿", "deploy(展开取放线束位)", fail, complete);
+    }
+
+    private void runSequence(RmsTask task, String sequence, long dwellMs, double[] rolePose,
+                             String poseLabel, String deployLabel,
+                             BiConsumer<RmsTask, String> fail,
+                             java.util.function.Consumer<RmsTask> complete) {
+        long holdMs = Math.max(0L, dwellMs);
         boolean armAvailable = armDispatcher != null && armTelemetry != null
                 && armTelemetry.getJointStates() != null;
-        log.info("rms task {} simulated inspection start: armSequence={} dwell={}ms",
-                task.taskId(), armAvailable, dwellMs);
+        log.info("rms task {} simulated {} start: armSequence={} dwell={}ms",
+                task.taskId(), sequence, armAvailable, holdMs);
         worker.execute(() -> {
-            if (armAvailable && runInspectionSequence(task, dwellMs, fail, complete)) {
+            if (armAvailable
+                    && runDeployRetractSequence(task, rolePose, poseLabel, deployLabel, holdMs, fail, complete)) {
                 return;
             }
             if (armAvailable) {
                 return;
             }
-            if (!dwell(task, dwellMs)) {
+            if (!dwell(task, holdMs)) {
                 return;
             }
             complete.accept(task);
         });
     }
 
-    private boolean runInspectionSequence(RmsTask task, long dwellMs,
-                                          BiConsumer<RmsTask, String> fail,
-                                          java.util.function.Consumer<RmsTask> complete) {
+    private boolean runDeployRetractSequence(RmsTask task, double[] rolePose, String poseLabel,
+                                             String deployLabel, long dwellMs,
+                                             BiConsumer<RmsTask, String> fail,
+                                             java.util.function.Consumer<RmsTask> complete) {
         List<String> names = ArmStateMonitor.armJointNamesSorted(armTelemetry.getJointStates());
-        double[] inspect = roleTargets(names, simProps.getArmInspectPose());
+        double[] deploy = roleTargets(names, rolePose);
         double[] home = roleTargets(names,
                 armStateMonitor == null ? simProps.getArmHomeLeft() : armStateMonitor.homePose());
-        if (names.isEmpty() || inspect == null || home == null) {
-            fail.accept(task, "质检位姿配置与关节角色不匹配（names=" + names.size() + "）");
+        if (names.isEmpty() || deploy == null || home == null) {
+            fail.accept(task, poseLabel + "配置与关节角色不匹配（names=" + names.size() + "）");
             return true;
         }
-        log.info("rms task {} inspection phase 1/3: deploy to inspect pose", task.taskId());
-        if (!armPhase(task, names, "deploy(展开质检位)", inspect, fail)) {
+        log.info("rms task {} phase 1/3: {}", task.taskId(), deployLabel);
+        if (!armPhase(task, names, deployLabel, deploy, fail)) {
             return true;
         }
         if (!dwell(task, dwellMs)) {
             return false;
         }
-        log.info("rms task {} inspection phase 3/3: retract to home", task.taskId());
+        log.info("rms task {} phase 3/3: retract to home", task.taskId());
         if (!armPhase(task, names, "retract(收拢归位)", home, fail)) {
             return true;
         }

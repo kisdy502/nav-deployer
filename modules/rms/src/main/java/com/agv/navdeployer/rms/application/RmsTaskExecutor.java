@@ -76,6 +76,12 @@ public class RmsTaskExecutor {
                     this::completeTask);
             return;
         }
+        if (task.isFetchCableAction()) {
+            armSequencer.simulateFetchCable(task,
+                    (t, message) -> fail(t, RmsTaskStatus.AGV_NODE_FAILED, message),
+                    this::completeTask);
+            return;
+        }
         if (task.isArmGateExempt()) {
             simulateAction(task);
             return;

@@ -50,7 +50,8 @@ startRequest.setTaskType(taskType);               // 同样错误
 |---|---|---|
 | 0 | **模板闸门**：`task_type=action` 且模板类型 ∈ charge / replace_battery / quality_inspection / fetch_cable | 引用的模板未通过 `task_template/add` 下发 → `task.start` 拒绝：`status=2`（`TASK_TEMPLATE_MISSING`）+ `action_status=4` |
 | 1 | `task_type=action` 且模板 = `quality_inspection` | 质检动作，完成时 `task.result` 带 `result_report`（含 `inspection_result`） |
-| 2 | **`task_type=action` 且模板不是 charge / replace_battery / return_home** | **通用动作（fetch_cable 走这里）：等待动作时长后直接 COMPLETED；`task.result` 只回状态，无 `result_report`，`inspection_result` 无内容** |
+| 2 | **`task_type=action` 且模板 = `fetch_cable`** | **取放线束动作：机械臂展开到取放线束位（位姿与质检位各自配置）→ 保持 → 收拢归位，各阶段关节闭环到位后 COMPLETED；`task.result` 只回状态，无 `result_report`，`inspection_result` 无内容** |
+| 2' | `task_type=action` 且模板不是 charge / replace_battery / return_home / fetch_cable | 通用动作占位：等待动作时长后 COMPLETED |
 | 3 | `task_type=navigate` 或模板 = `rmf_navigate` / `navigate` | 导航，需要 `parameters.destination = {x, y, yaw}` |
 | 4 | 模板 = charge / replace_battery | 充电 |
 | 5 | 兜底 | **按导航处理**，取不到 `destination` 即报 `no destination for task` |
@@ -97,9 +98,14 @@ startRequest.setTaskType("action");
 
 前置：先通过 `task_template/add` 下发 `pickline-step1`（`template_id=263525346809344000`）等取放线束模板。未下发时 `task.start` 会被拒绝，机器人日志：`rms task {task_id} failed: ... msg=任务模板不存在：类型 fetch_cable 的任务模板 pickline-step1（template_id=...）未下发，请先通过 task_template/add 下发模板`。
 
-模板已下发后重新触发 pick 步骤，预期：
+模板已下发后重新触发 pick 步骤，预期（有臂遥测时）：
 
-- 机器人日志出现 `rms task {task_id} simulated action start: template=fetch_cable`
-- 约 3 秒（`rms.behavior.action-duration-ms`，默认 3000）后步骤转 `COMPLETED`
+- 机器人日志依次出现：
+  - `rms task {task_id} simulated fetch_cable start: armSequence=true dwell=3000ms`
+  - `phase 1/3: deploy(展开取放线束位)` → `arm deploy(展开取放线束位) reached`
+  - `phase 3/3: retract to home` → `arm retract(收拢归位) reached`
+- 约 15 秒（展开 6s + 保持 3s + 收回 6s，到位即止）后步骤转 `COMPLETED`
+- 无臂遥测（`armSequence=false`）时退回 3 秒定时占位后 `COMPLETED`
 - `task.result` 只有状态字段（`action_status=3`），不带 `result_report`，取放线束步骤按状态终态即可消费
+- 阶段被拒或到位超时 → `action_status=13`（`agv_node_failed`），msg 形如 `arm deploy(展开取放线束位) 到位超时（可能被限位截断）`
 - 不再出现 `no destination for task`

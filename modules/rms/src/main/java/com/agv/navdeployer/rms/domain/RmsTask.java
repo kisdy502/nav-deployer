@@ -174,6 +174,10 @@ public final class RmsTask {
         return isTemplate("quality_inspection") && "action".equalsIgnoreCase(taskType);
     }
 
+    public boolean isFetchCableAction() {
+        return isTemplate("fetch_cable") && "action".equalsIgnoreCase(taskType);
+    }
+
     public TaskInfoReport toInfoReport() {
         return new TaskInfoReport(
                 taskId, actionId, taskType, taskTemplateType, templateCode, templateId,

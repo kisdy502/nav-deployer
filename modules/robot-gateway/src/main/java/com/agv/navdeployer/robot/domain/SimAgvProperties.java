@@ -73,6 +73,7 @@ public class SimAgvProperties {
     private double[] armHomeLeft = {0, -2.6, 2.65, -1.62079632679, -1.57079632679, 0};
     private double[] armHomeRight = {0, -2.6, 2.65, -1.62079632679, -1.57079632679, 0};
     private double[] armInspectPose = {0.5, -1.2, 1.0, -0.5, 0, 0};
+    private double[] armFetchCablePose = {0.0, -1.9, 1.9, -1.1, -1.57079632679, 0};
 
     private String listMapsService = "/agv/list_maps";
     private String getMapService = "/agv/get_map";
@@ -537,6 +538,14 @@ public class SimAgvProperties {
 
     public void setArmInspectPose(double[] armInspectPose) {
         this.armInspectPose = armInspectPose;
+    }
+
+    public double[] getArmFetchCablePose() {
+        return armFetchCablePose;
+    }
+
+    public void setArmFetchCablePose(double[] armFetchCablePose) {
+        this.armFetchCablePose = armFetchCablePose;
     }
 
     public List<String> getAdvertiseTopics() {
