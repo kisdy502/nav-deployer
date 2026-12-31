@@ -103,7 +103,7 @@ startRequest.setTaskType("action");
 - 机器人日志依次出现：
   - `rms task {task_id} simulated fetch_cable start: armSequence=true phases=4 hold=6000ms`
   - `phase 1/4: rotate(底座转向取放位 90.0°)` → `phase 2/4: reach(前伸抓取)`（保持 6s）→ `phase 3/4: retract(收回)` → `phase 4/4: rotate(底座回位 -90.0°)`，每段 `arm <阶段名> reached`
-- 约 30 秒（4 段各 6s + 保持 6s，到位即止；`rms.behavior.arm_phase_sec` / `fetch_cable_duration_ms`、`sim_agv.arm_fetch_cable_rotate_rad` / `arm_fetch_cable_pose` 可调）后步骤转 `COMPLETED`
+- 约 30 秒（4 段运动各 5s + 每段到位后留白 1s + 保持 6s，实测 ≈ 30.0s；`rms.behavior.arm_phase_sec` / `fetch_cable_duration_ms`、`sim_agv.arm_fetch_cable_rotate_rad` / `arm_fetch_cable_pose` 可调）后步骤转 `COMPLETED`
 - 无臂遥测（`armSequence=false`）时退回 6 秒定时占位后 `COMPLETED`
 - `task.result` 只有状态字段（`action_status=3`），不带 `result_report`，取放线束步骤按状态终态即可消费
 - 阶段被拒或到位超时 → `action_status=13`（`agv_node_failed`），msg 形如 `arm reach(前伸抓取) 到位超时（可能被限位截断）`；此时机械臂停在当前位置**不会自动收回**（安全约束），需操作员通过上位机遥控归位后再重试
