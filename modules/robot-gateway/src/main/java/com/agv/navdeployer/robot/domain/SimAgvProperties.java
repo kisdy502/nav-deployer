@@ -73,7 +73,7 @@ public class SimAgvProperties {
     private double[] armHomeLeft = {0, -2.6, 2.65, -1.62079632679, -1.57079632679, 0};
     private double[] armHomeRight = {0, -2.6, 2.65, -1.62079632679, -1.57079632679, 0};
     private double[] armInspectPose = {0.5, -1.2, 1.0, -0.5, 0, 0};
-    private double[] armFetchCablePose = {1.57079632679, -1.0, 0.4, -0.8, -1.57079632679, 0};
+    private double[] armFetchCablePose = {1.57079632679, -1.5, 1.3, -1.0, -0.8, 0};
     private double armFetchCableRotateRad = 1.57079632679;
 
     private String listMapsService = "/agv/list_maps";
