@@ -157,7 +157,10 @@ public class RosCommandDispatcher implements RosbridgeHandler {
             args.put("duration_sec", durationSec);
         }
         armMoveInFlight.incrementAndGet();
-        return callService(props.getArmMoveService(), args)
+        // 仿真侧对"执行中再来指令"要等当前运动结束才回包，超时必须覆盖这段等待，否则序列会在中途被打断
+        long timeoutMs = Math.max(props.getServiceTimeoutMs(),
+                (durationSec == null ? 0L : (long) (durationSec * 1000)) + props.getServiceTimeoutMs());
+        return callService(props.getArmMoveService(), args, timeoutMs)
                 .thenApply(values -> new ArmMoveResult(
                         values.path("success").asBoolean(false),
                         values.path("message").asText("")))
