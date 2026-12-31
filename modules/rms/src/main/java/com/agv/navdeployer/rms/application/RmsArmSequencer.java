@@ -12,11 +12,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BiConsumer;
 
 /**
- * 机械臂作业序列（质检 / 取放线束，位姿各自配置）：展开到作业位 → 保持 → 收拢归位，全部经 arm_move 下发并以关节位置闭环确认。
+ * 机械臂作业序列（质检 / 取放线束，轨迹与位姿各自配置）：按阶段列表依次 arm_move 到位（关节位置闭环确认），可带保持；pose 为 null 表示归位。
  */
 @Component
 public class RmsArmSequencer {
@@ -60,28 +61,36 @@ public class RmsArmSequencer {
 
     public void simulateInspection(RmsTask task, BiConsumer<RmsTask, String> fail,
                                    java.util.function.Consumer<RmsTask> complete) {
-        runSequence(task, "inspection", props.getBehavior().getInspectionDurationMs(),
-                simProps.getArmInspectPose(), "质检位姿", "deploy(展开质检位)", fail, complete);
+        runSequence(task, "inspection", "质检位姿", List.of(
+                new Phase("deploy(展开质检位)", simProps.getArmInspectPose(),
+                        Math.max(0L, props.getBehavior().getInspectionDurationMs())),
+                new Phase("retract(收拢归位)", null, 0L)), fail, complete);
     }
 
     public void simulateFetchCable(RmsTask task, BiConsumer<RmsTask, String> fail,
                                    java.util.function.Consumer<RmsTask> complete) {
-        runSequence(task, "fetch_cable", props.getBehavior().getFetchCableDurationMs(),
-                simProps.getArmFetchCablePose(), "取放线束位姿", "deploy(展开取放线束位)", fail, complete);
+        double panRad = simProps.getArmFetchCableRotateRad();
+        runSequence(task, "fetch_cable", "取放线束位姿", List.of(
+                new Phase("rotate(底座转向取放位 " + Math.toDegrees(panRad) + "°)", homeWithPan(panRad), 0L),
+                new Phase("reach(前伸抓取)", withPan(simProps.getArmFetchCablePose(), panRad),
+                        Math.max(0L, props.getBehavior().getFetchCableDurationMs())),
+                new Phase("retract(收回)", homeWithPan(panRad), 0L),
+                new Phase("rotate(底座回位 " + Math.toDegrees(-panRad) + "°)", null, 0L)), fail, complete);
     }
 
-    private void runSequence(RmsTask task, String sequence, long dwellMs, double[] rolePose,
-                             String poseLabel, String deployLabel,
+    private record Phase(String label, double[] pose, long holdMs) {
+    }
+
+    private void runSequence(RmsTask task, String sequence, String poseLabel, List<Phase> phases,
                              BiConsumer<RmsTask, String> fail,
                              java.util.function.Consumer<RmsTask> complete) {
-        long holdMs = Math.max(0L, dwellMs);
+        long holdMs = phases.stream().mapToLong(Phase::holdMs).max().orElse(0L);
         boolean armAvailable = armDispatcher != null && armTelemetry != null
                 && armTelemetry.getJointStates() != null;
-        log.info("rms task {} simulated {} start: armSequence={} dwell={}ms",
-                task.taskId(), sequence, armAvailable, holdMs);
+        log.info("rms task {} simulated {} start: armSequence={} phases={} hold={}ms",
+                task.taskId(), sequence, armAvailable, phases.size(), holdMs);
         worker.execute(() -> {
-            if (armAvailable
-                    && runDeployRetractSequence(task, rolePose, poseLabel, deployLabel, holdMs, fail, complete)) {
+            if (armAvailable && runPhaseSequence(task, phases, poseLabel, fail, complete)) {
                 return;
             }
             if (armAvailable) {
@@ -94,31 +103,53 @@ public class RmsArmSequencer {
         });
     }
 
-    private boolean runDeployRetractSequence(RmsTask task, double[] rolePose, String poseLabel,
-                                             String deployLabel, long dwellMs,
-                                             BiConsumer<RmsTask, String> fail,
-                                             java.util.function.Consumer<RmsTask> complete) {
+    private boolean runPhaseSequence(RmsTask task, List<Phase> phases, String poseLabel,
+                                     BiConsumer<RmsTask, String> fail,
+                                     java.util.function.Consumer<RmsTask> complete) {
         List<String> names = ArmStateMonitor.armJointNamesSorted(armTelemetry.getJointStates());
-        double[] deploy = roleTargets(names, rolePose);
-        double[] home = roleTargets(names,
-                armStateMonitor == null ? simProps.getArmHomeLeft() : armStateMonitor.homePose());
-        if (names.isEmpty() || deploy == null || home == null) {
+        double[] home = roleTargets(names, homePose());
+        if (names.isEmpty() || home == null) {
             fail.accept(task, poseLabel + "配置与关节角色不匹配（names=" + names.size() + "）");
             return true;
         }
-        log.info("rms task {} phase 1/3: {}", task.taskId(), deployLabel);
-        if (!armPhase(task, names, deployLabel, deploy, fail)) {
-            return true;
+        List<double[]> targets = new ArrayList<>();
+        for (Phase phase : phases) {
+            double[] target = roleTargets(names, phase.pose() == null ? homePose() : phase.pose());
+            if (target == null) {
+                fail.accept(task, poseLabel + "配置与关节角色不匹配（names=" + names.size() + "）");
+                return true;
+            }
+            targets.add(target);
         }
-        if (!dwell(task, dwellMs)) {
-            return false;
-        }
-        log.info("rms task {} phase 3/3: retract to home", task.taskId());
-        if (!armPhase(task, names, "retract(收拢归位)", home, fail)) {
-            return true;
+        for (int index = 0; index < phases.size(); index++) {
+            Phase phase = phases.get(index);
+            log.info("rms task {} phase {}/{}: {}", task.taskId(), index + 1, phases.size(), phase.label());
+            if (!armPhase(task, names, phase.label(), targets.get(index), fail)) {
+                return true;
+            }
+            if (!dwell(task, phase.holdMs())) {
+                return false;
+            }
         }
         complete.accept(task);
         return true;
+    }
+
+    private double[] homePose() {
+        return armStateMonitor == null ? simProps.getArmHomeLeft() : armStateMonitor.homePose();
+    }
+
+    private double[] homeWithPan(double panRad) {
+        return withPan(homePose(), panRad);
+    }
+
+    private static double[] withPan(double[] pose, double panRad) {
+        if (pose == null || pose.length < 6) {
+            return new double[0];
+        }
+        double[] rotated = pose.clone();
+        rotated[0] = panRad;
+        return rotated;
     }
 
     private static double[] roleTargets(List<String> names, double[] rolePose) {

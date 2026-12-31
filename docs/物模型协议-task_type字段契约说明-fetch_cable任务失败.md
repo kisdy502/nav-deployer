@@ -101,11 +101,10 @@ startRequest.setTaskType("action");
 模板已下发后重新触发 pick 步骤，预期（有臂遥测时）：
 
 - 机器人日志依次出现：
-  - `rms task {task_id} simulated fetch_cable start: armSequence=true dwell=6000ms`
-  - `phase 1/3: deploy(展开取放线束位)` → `arm deploy(展开取放线束位) reached`
-  - `phase 3/3: retract to home` → `arm retract(收拢归位) reached`
-- 约 18 秒（展开 6s + 保持 6s + 收回 6s，到位即止；`rms.behavior.arm_phase_sec` / `fetch_cable_duration_ms` 可调）后步骤转 `COMPLETED`
+  - `rms task {task_id} simulated fetch_cable start: armSequence=true phases=4 hold=6000ms`
+  - `phase 1/4: rotate(底座转向取放位 90.0°)` → `phase 2/4: reach(前伸抓取)`（保持 6s）→ `phase 3/4: retract(收回)` → `phase 4/4: rotate(底座回位 -90.0°)`，每段 `arm <阶段名> reached`
+- 约 30 秒（4 段各 6s + 保持 6s，到位即止；`rms.behavior.arm_phase_sec` / `fetch_cable_duration_ms`、`sim_agv.arm_fetch_cable_rotate_rad` / `arm_fetch_cable_pose` 可调）后步骤转 `COMPLETED`
 - 无臂遥测（`armSequence=false`）时退回 6 秒定时占位后 `COMPLETED`
 - `task.result` 只有状态字段（`action_status=3`），不带 `result_report`，取放线束步骤按状态终态即可消费
-- 阶段被拒或到位超时 → `action_status=13`（`agv_node_failed`），msg 形如 `arm deploy(展开取放线束位) 到位超时（可能被限位截断）`
+- 阶段被拒或到位超时 → `action_status=13`（`agv_node_failed`），msg 形如 `arm reach(前伸抓取) 到位超时（可能被限位截断）`
 - 不再出现 `no destination for task`
